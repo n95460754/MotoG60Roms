@@ -6,6 +6,7 @@
 [device]
 codename      = "hanoip"
 models        = ["XT2135-1", "XT2135-2", "XT2137-1 (G40 Fusion)"]
+tested_sku    = "XT2135-2"                                # confirmed: fastboot getvar all (docs/device-report.md)
 soc           = "SM7150-AC (Snapdragon 732G, 'Moorea')"   # source: Motorola spec sheet
 uefi_platform = "uefi-hanoip/Platforms/Motorola/hanoipPkg" # derived from Mu-Silicium suryaPkg (same SoC)
 
@@ -25,7 +26,7 @@ page_size_16k = "verify"   # ID_AA64MMFR0_EL1.TGran16 must be 1: macOS only runs
 
 [memory]
 dram_base       = 0x80000000
-dram_size       = "6 GiB (XT2135-1); 4 GiB variants exist for the G40 Fusion"   # verify: tools/dtb-to-memorymap.py
+dram_size       = 0x180000000   # confirmed: "ram: 6GB SAMSUNG LP4x" (fastboot getvar all); carve-outs: verify with tools/dtb-to-memorymap.py
 framebuffer     = { base = 0x9C000000, size = 0x01800000 }   # source: surya map "Display Reserved"; verify
 uefi_fd_base    = 0x9FC00000                                 # source: suryaPkg (MooreaPkg layout)
 
@@ -40,9 +41,14 @@ watchdog   = 0x17C10000        # APSS_WDT_TMR1: keep it disabled or pet it (the 
 pshold     = 0x0C264000        # write 0 = power off / reset through the PMIC
 usb_dwc3   = 0x0A600000        # USB30_PRIM: DWC3, same IP as the Pixel's -> reuse AkitaUsbGadget (CDC-ECM)
 spmi       = 0x0C400000        # PMIC arbiter: power key and volume keys live in the PM6150 PON block
-ufs        = "NOT USED"        # RAM-only boot: the phone's storage is never touched
+ufs        = "NOT USED"        # RAM-only boot: the phone's storage is never touched (it is a 128GB Samsung KM2V8001CM)
+
+[fastboot]
+max_download_size = 805306368  # confirmed: 768 MiB in one `fastboot boot` image (UEFI + kernelcache + RAM root)
+abl               = "MBM-3.0-hanoip_retail (UEFI-based Qualcomm ABL)"   # confirmed
+secure_boot_fused = true       # "secure: yes"; works because the bootloader is unlocked (flashing_unlocked)
 
 [display]
-panel       = "6.8in 1080x2460 LCD, 120 Hz"   # source: Motorola spec sheet
+panel       = "tm_ili7807s_fhd_vid: Tianma panel, Ilitek ILI7807S driver IC, video mode, 1080x2460, 120 Hz"  # confirmed: primary-display
 mode        = "simple framebuffer left lit by ABL/UEFI (NativeGOPDisplay), like the Pixel port's start"
-touch       = "verify: adb shell getevent -il | grep -A3 -i touch"  # the IC differs between panel vendors
+touch       = "Ilitek ILI7807S (TDDI: touch built into the display IC, on SPI); confirm: adb shell getevent -il"

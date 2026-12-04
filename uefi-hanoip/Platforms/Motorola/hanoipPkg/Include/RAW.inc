@@ -1,12 +1,12 @@
 # hanoip: panel XML files must come from the Moto G60's own firmware (never from surya).
-# The G60 ships with more than one panel vendor; dump the one in YOUR phone:
-#   adb shell cat /proc/cmdline | tr ' ' '\n' | grep -i mdss_dsi
-# then extract the matching Panel_*.xml from the stock xbl/uefi image (UEFITool/uefi-firmware-parser)
+# The G60 ships with more than one panel vendor. The tested XT2135-2 reports
+#   primary-display: tm_ili7807s_fhd_vid   (fastboot getvar all)
+# so extract the matching Panel_*.xml from the stock xbl/uefi image (UEFITool/uefi-firmware-parser)
 # into Binaries/hanoip/RawFiles/ and list it here, like surya does.
 !if $(USE_CUSTOM_DISPLAY_DRIVER) == 1
   FILE FREEFORM = 2BC9BFB4-693B-4E44-A22E-097F392DBBF1 {
-    SECTION UI = "Panel_hanoip.xml"
-    SECTION RAW = Binaries/hanoip/RawFiles/Panel_hanoip.xml
+    SECTION UI = "Panel_tm_ili7807s_fhd_vid.xml"
+    SECTION RAW = Binaries/hanoip/RawFiles/Panel_tm_ili7807s_fhd_vid.xml
   }
 !endif
 

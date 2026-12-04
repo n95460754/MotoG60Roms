@@ -60,7 +60,7 @@
   gSiliciumPkgTokenSpaceGuid.PcdSmbiosSystemManufacturer|"Motorola"
   gSiliciumPkgTokenSpaceGuid.PcdSmbiosSystemModel|"moto g60"
   gSiliciumPkgTokenSpaceGuid.PcdSmbiosSystemRetailModel|"hanoip"
-  gSiliciumPkgTokenSpaceGuid.PcdSmbiosSystemRetailSku|"XT2135-1"
+  gSiliciumPkgTokenSpaceGuid.PcdSmbiosSystemRetailSku|"XT2135-2"
   gSiliciumPkgTokenSpaceGuid.PcdSmbiosSystemBoardModel|"hanoip"
 
   #

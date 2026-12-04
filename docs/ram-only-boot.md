@@ -33,7 +33,7 @@ What changes compared with the Pixel port:
 ## The two limits
 
 1. **How big one `fastboot boot` image may be.** `fastboot getvar max-download-size`
-   (`scripts/check-hanoip.sh`). The image holds UEFI + kernelcache + the packed root.
+   (`scripts/check-hanoip.sh`): **768 MiB on the tested XT2135-2** (805306368). The image holds UEFI + kernelcache + the packed root.
    The Pixel's ABL also hung on large *compressed kernel fields* (~155 MB); the Pixel port solved it by sending
    only non-zero pages (AKSPRS01). Find the G60's ABL limit the same way: grow a test payload until it stops.
 2. **How much RAM there is.** 6 GiB minus Qualcomm/Motorola carve-outs (modem, TZ, ADSP, display...).
