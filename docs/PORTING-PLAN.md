@@ -25,6 +25,24 @@ Pixel port contributes the *techniques*.
 | GPU | UniXNU's **AdrenoMetal** frontend + Mesa **Turnip** (Adreno 618 is well supported) | later; software compositing first |
 | Storage (UFS) | — | **not needed**: RAM-only |
 
+## The kernel route (decided Dec 2026)
+
+UniXNU's macOS profile (`macos-27.3-26C5035r`) is arm64e and assumes hardware PAC; PAC-less devices are only
+supported on arm64 iOS/iPadOS. The route here does **not** invent a mixed arm64/macOS kernel. It builds
+UniXNU's supported arm64e macOS kernelcache unchanged and post-processes the **finished** kernelcache with
+`tools/pacfix rewrite --kernel`: on Apple's own macOS 27.3 kernelcache that covers 100% of the PAC/LRCPC2
+instructions (docs/pac-less-cpu.md). UniXNU's `native-pac-keys.patch` only writes the key registers (no
+hardware check), and those writes become NOPs.
+
+The kernel builds on Linux with UniXNU's toolchain (`scripts/linux/setup-toolchain.py`); the few macOS-only
+steps can run on a GitHub macOS runner.
+
+**Reuse from the SM7150 sibling: `UniXNU-sweet`** (Redmi Note 10 Pro, same SoC; iOS 16 to SpringBoard):
+UniXNU + DarwinBoot integrated into Mu's device package, 16 KiB granule / 32 MiB block alignment in
+DarwinBoot, framebuffer console at `0x9C000000` (the same continuous-splash address as hanoip), USB CDC-ECM
+telemetry, PM6150 power/volume keys, Adreno 618 power-on. hanoip differs in panel (1080x2460 Tianma ILI7807S),
+touch (ILI7807S TDDI instead of Goodix), memory map (Motorola regions) and OS profile (macOS, arm64e + pacfix).
+
 ## Phases (each one is a bootable checkpoint)
 
 0. **Prepare** — unlock the bootloader (wipes Android data), `scripts/check-hanoip.sh`, dump the DTB, run
