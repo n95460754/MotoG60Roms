@@ -63,6 +63,9 @@ DEVICE_MODEL = "hanoip"
 ENABLE_SECUREBOOT = "0"
 # Adds the UniXNU boot chain modules to hanoipPkg (uefi-hanoip/.../hanoip.dsc, Include/DXE.inc).
 UNIXNU = "1"
+# Bring-up (test I): leave out the Qualcomm drivers a RAM-only boot does not use (UFS, SDCC, USB, charger,
+# thermal, I2C, DDR info). Test H showed ExitBootServices never returning with them in (uefi-hanoip/.../DXE.inc).
+HANOIP_MINIMAL = "1"
 MEMORY_PROTECTION = "TRUE"
 SHIP_MODE = "FALSE"
 BUILDID_STRING = "hanoip-research"

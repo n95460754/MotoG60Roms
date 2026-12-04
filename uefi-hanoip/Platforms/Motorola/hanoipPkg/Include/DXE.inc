@@ -58,10 +58,16 @@
   INF Binaries/hanoip/QcomPkg/Drivers/HALIOMMUDxe/HALIOMMUDxe.inf
   INF Binaries/hanoip/QcomPkg/Drivers/HWIODxe/HWIODxe.inf
   INF Binaries/hanoip/QcomPkg/Drivers/GpiDxe/GpiDxe.inf
+!ifndef HANOIP_MINIMAL
   INF Binaries/hanoip/QcomPkg/Drivers/I2CDxe/I2CDxe.inf
+!endif
   INF Binaries/hanoip/QcomPkg/Drivers/SPMIDxe/SPMIDxe.inf
+!ifndef HANOIP_MINIMAL
   INF Binaries/hanoip/QcomPkg/Drivers/SdccDxe/SdccDxe.inf
+!endif
+!ifndef HANOIP_MINIMAL
   INF Binaries/hanoip/QcomPkg/Drivers/UFSDxe/UFSDxe.inf
+!endif
   INF Binaries/hanoip/QcomPkg/Drivers/TLMMDxe/TLMMDxe.inf
 
 !if $(USE_CUSTOM_DISPLAY_DRIVER) == 1
@@ -74,22 +80,50 @@
   INF Binaries/hanoip/QcomPkg/Drivers/PlatformInfoDxe/PlatformInfoDxe.inf
   INF Binaries/hanoip/QcomPkg/Drivers/ButtonsDxe/ButtonsDxe.inf
   INF Binaries/hanoip/QcomPkg/Drivers/PmicDxe/PmicDxeLa.inf
+!ifndef HANOIP_MINIMAL
   INF Binaries/hanoip/QcomPkg/Drivers/ChargerExDxe/ChargerExDxe.inf
+!endif
+!ifndef HANOIP_MINIMAL
   INF Binaries/hanoip/QcomPkg/Drivers/QcomChargerDxe/QcomChargerDxeLA.inf
+!endif
+!ifndef HANOIP_MINIMAL
   INF Binaries/hanoip/QcomPkg/Drivers/UsbPwrCtrlDxe/UsbPwrCtrlDxe.inf
+!endif
+!ifndef HANOIP_MINIMAL
   INF Binaries/hanoip/QcomPkg/Drivers/AdcDxe/AdcDxe.inf
+!endif
+!ifndef HANOIP_MINIMAL
   INF Binaries/hanoip/QcomPkg/Drivers/TsensDxe/TsensDxe.inf
+!endif
+!ifndef HANOIP_MINIMAL
   INF Binaries/hanoip/QcomPkg/Drivers/LimitsDxe/LimitsDxe.inf
+!endif
+!ifndef HANOIP_MINIMAL
   INF Binaries/hanoip/QcomPkg/Drivers/DDRInfoDxe/DDRInfoDxe.inf
+!endif
+!ifndef HANOIP_MINIMAL
   INF Binaries/hanoip/QcomPkg/Drivers/UsbfnDwc3Dxe/UsbfnDwc3Dxe.inf
+!endif
 
+!ifndef HANOIP_MINIMAL
   INF MdeModulePkg/Bus/Usb/UsbBusDxe/UsbBusDxe.inf
+!endif
+!ifndef HANOIP_MINIMAL
   INF MdeModulePkg/Bus/Usb/UsbKbDxe/UsbKbDxe.inf
+!endif
+!ifndef HANOIP_MINIMAL
   INF MdeModulePkg/Bus/Usb/UsbMassStorageDxe/UsbMassStorageDxe.inf
+!endif
 
+!ifndef HANOIP_MINIMAL
   INF Binaries/hanoip/QcomPkg/Drivers/UsbMsdDxe/UsbMsdDxe.inf
+!endif
+!ifndef HANOIP_MINIMAL
   INF Binaries/hanoip/QcomPkg/Drivers/UsbDeviceDxe/UsbDeviceDxe.inf
+!endif
+!ifndef HANOIP_MINIMAL
   INF Binaries/hanoip/QcomPkg/Drivers/UsbConfigDxe/UsbConfigDxe.inf
+!endif
   INF Binaries/hanoip/QcomPkg/Drivers/HashDxe/HashDxe.inf
   INF Binaries/hanoip/QcomPkg/Drivers/CipherDxe/CipherDxe.inf
   INF Binaries/hanoip/QcomPkg/Drivers/RNGDxe/RngDxe.inf
