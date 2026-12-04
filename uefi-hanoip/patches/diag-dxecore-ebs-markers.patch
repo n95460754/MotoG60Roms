@@ -1,0 +1,71 @@
+diff --git a/MdeModulePkg/Core/Dxe/DxeMain/DxeMain.c b/MdeModulePkg/Core/Dxe/DxeMain/DxeMain.c
+index 3c20568..7044abf 100644
+--- a/MdeModulePkg/Core/Dxe/DxeMain/DxeMain.c
++++ b/MdeModulePkg/Core/Dxe/DxeMain/DxeMain.c
+@@ -773,6 +773,28 @@ CalculateEfiHdrCrc (
+   @retval EFI_INVALID_PARAMETER  MapKey is incorrect.
+ 
+ **/
++//
++// hanoip bring-up (test M): magenta squares in a fourth row of the panel's frame buffer (0x9C000000, 1080x2460,
++// 4320 bytes per row, as the ABL leaves it) for each step after the ExitBootServices notifications.
++//
++STATIC
++VOID
++HanoipCoreMark (
++  IN UINTN  Step
++  )
++{
++  UINTN  X;
++  UINTN  Y;
++
++  for (Y = 0; Y < 64; Y++) {
++    for (X = 0; X < 64; X++) {
++      *(volatile UINT32 *)(UINTN)(0x9C000000ULL + (2060 + Y) * 4320 + (30 + Step * 100 + X) * 4) = 0xFFFF00FF;
++    }
++  }
++
++  __asm__ __volatile__ ("dsb sy" ::: "memory");
++}
++
+ EFI_STATUS
+ EFIAPI
+ CoreExitBootServices (
+@@ -814,6 +836,7 @@ CoreExitBootServices (
+   // Notify other drivers that we are exiting boot services.
+   //
+   CoreNotifySignalList (&gEfiEventExitBootServicesGuid);
++  HanoipCoreMark (0);
+ 
+   //
+   // Report that ExitBootServices() has been called
+@@ -823,17 +846,21 @@ CoreExitBootServices (
+     (EFI_SOFTWARE_EFI_BOOT_SERVICE | EFI_SW_BS_PC_EXIT_BOOT_SERVICES)
+     );
+ 
++  HanoipCoreMark (1);
+   MemoryProtectionExitBootServicesCallback ();
++  HanoipCoreMark (2);
+ 
+   //
+   // Disable interrupt of Debug timer.
+   //
+   SaveAndSetDebugTimerInterrupt (FALSE);
++  HanoipCoreMark (3);
+ 
+   //
+   // Disable CPU Interrupts
+   //
+   gCpu->DisableInterrupt (gCpu);
++  HanoipCoreMark (4);
+ 
+   //
+   // Clear the non-runtime values of the EFI System Table
+@@ -861,6 +888,7 @@ CoreExitBootServices (
+   // Update the AtRuntime field in Runtiem AP.
+   //
+   gRuntime->AtRuntime = TRUE;
++  HanoipCoreMark (5);
+ 
+   return Status;
+ }
