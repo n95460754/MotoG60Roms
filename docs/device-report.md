@@ -16,7 +16,29 @@ From `fastboot getvar all` on the tested phone (serial number, IMEI and CID remo
 | build | Android 12, `S2RI32.32-20-7`, kernel 4.14.190 | the DTB to read comes from this build's `boot.img` |
 | current-slot | `a` | |
 
-## Still needed
+## Memory carve-outs (done)
 
-* The DTB (memory carve-outs): `python3 tools/dtb-to-memorymap.py boot.img` works directly on the stock `boot.img`
-  of this build (the tool finds every device tree inside the file).
+Reading `/proc/device-tree/reserved-memory` on the running phone without root gives the region **names and base
+addresses** but `Permission denied` for the sizes. The sizes come from the published hanoip kernel build
+(`moto-common/android_device_motorola_hanoip-kernel` @ `865268de`: `dtbs/sdmmagpie-hanoi-base.dtb` + `dtbo.img`).
+Every name and address seen on the phone matches that build.
+
+`hanoipPkg/Library/MemoryMapLib/MemoryMapLib.c` was checked against all 20 no-map carve-outs: each one is inside a
+reserved row or in an undescribed gap; none overlaps memory the UEFI or XNU may use. Changes from surya:
+
+* **MMI Debug** row added, `0xAEFA1000 + 0x11F000`: Motorola's own regions from `dtbo.img` (mmi_annotate,
+  tzlog_dump, wdog_cpuctx, **ramoops** at `0xAF000000`). The surya map does not know them, and they sit in the
+  RAM above `0xA0000000` that the RAM disk would otherwise use.
+* **TZApps** widened to `0x3E00000` (the `TzAppsRegnSize` of the configuration map), covering hanoip's larger
+  `removed_region` (`0x86200000 + 0x4100000`).
+* **AOP** row: `Conv` -> `Reserv` (it lies inside hanoip's no-map `xbl_aop_mem`).
+
+To check on the first UEFI boot: that Mu-Silicium's dynamic DDR registration above `0x9FFFFFFF` honours the
+MMI Debug row (look for it in the UEFI memory map, `memmap` in the UEFI shell).
+
+## Notes
+
+* A TWRP build booted with `fastboot boot` stayed on the Motorola logo. Useful to remember: an image the ABL
+  accepts can still hang before showing anything. Our UEFI image must draw on screen as early as possible.
+* `ramoops_mem` exists: Android's pstore survives warm resets on this phone, so the RAM-only crash log
+  (docs/ram-only-boot.md) can use it.

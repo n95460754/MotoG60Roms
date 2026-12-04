@@ -16,6 +16,8 @@ Where to get the DTB (any one):
 
   dtb-to-memorymap.py stock.dtb            # all DTBs in the file
   dtb-to-memorymap.py stock.dtb --index 2  # only the third one
+  dtb-to-memorymap.py dtbo.img             # carve-outs added by overlays (Motorola puts its own there)
+  dtb-to-memorymap.py kernel.dtb --dram 0x80000000:0x180000000   # DTB from a kernel tree: no /memory
 """
 import argparse
 import struct
@@ -137,6 +139,16 @@ def analyse(root, rsv):
                 for w in struct.unpack(f'>{len(n.props["size"]) // 4}I', n.props['size']):
                     size = size << 32 | w
                 dynamic.append((label, size, 'no-map' in n.props))
+    # Overlays (dtbo.img): carve-outs added by the phone maker live under /fragment@N/__overlay__/.
+    def walk(n):
+        if n.parent is not None and n.parent.name == '__overlay__' and 'reg' in n.props \
+                and ('no-map' in n.props or 'compatible' not in n.props):
+            for a, s in cells(n.props['reg'], 2, 2):
+                if s:
+                    carve.append((a, s, n.name.split('@')[0], 'no-map' in n.props, n.string('compatible')))
+        for c in n.children:
+            walk(c)
+    walk(root)
     for a, s in rsv:
         carve.append((a, s, 'fdt-rsvmap', True, None))
     carve.sort()
@@ -162,8 +174,10 @@ def mib(n):
     return f'{n / (1 << 20):.1f} MiB'
 
 
-def report(root, rsv, out):
+def report(root, rsv, out, dram=None):
     banks, carve, dynamic = analyse(root, rsv)
+    if not banks and dram:
+        banks = [dram]   # the bootloader fills /memory in at boot: kernel-tree DTBs have none
     model = root.string('model') or '?'
     msm = root.props.get('qcom,msm-id')
     msm_txt = ' '.join(f'{x:#x}' for x in struct.unpack(f'>{len(msm) // 4}I', msm)) if msm else '?'
@@ -183,6 +197,10 @@ def report(root, rsv, out):
         print('\n  // Dynamically placed pools (size only; Linux chose their address at boot, not the firmware):', file=out)
         for label, size, nomap in dynamic:
             print(f'  //   {label}: {mib(size)}{" no-map" if nomap else ""}', file=out)
+    if not banks:
+        print('\n// No /memory banks in this DTB (the bootloader adds them at boot).', file=out)
+        print('// Pass --dram 0x80000000:0x180000000 (6 GiB phone) to get the free runs.', file=out)
+        return 0
     runs = sorted(free_runs(banks, carve), key=lambda r: r[1], reverse=True)
     total = sum(s for _, s in banks)
     reserved = sum(s for a, s, *_ in carve)
@@ -197,6 +215,7 @@ def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument('dtb')
     ap.add_argument('--index', type=int, help='only the N-th DTB of the file (0-based)')
+    ap.add_argument('--dram', metavar='BASE:SIZE', help='DDR to assume when the DTB has no /memory node')
     args = ap.parse_args(argv)
     with open(args.dtb, 'rb') as f:
         blob = f.read()
@@ -208,7 +227,8 @@ def main(argv=None):
         if args.index is not None and i != args.index:
             continue
         print(f'// ===== DTB #{i} at file offset 0x{off:x} =====')
-        report(root, rsv, sys.stdout)
+        dram = tuple(int(v, 0) for v in args.dram.split(':')) if args.dram else None
+        report(root, rsv, sys.stdout, dram)
         print()
     return 0
 

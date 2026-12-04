@@ -108,6 +108,29 @@ class Test(unittest.TestCase):
         self.assertIn((0x80000000, 0x5700000), runs)
         self.assertIn((0x9D800000, 0x80000000 + 0x80000000 - 0x9D800000), runs)
 
+    def test_overlay_and_no_memory(self):
+        w = FdtWriter()
+        w.begin('')
+        w.prop('model', b'hanoip\0')
+        w.begin('fragment@28')
+        w.begin('__overlay__')
+        w.begin('ramoops_mem')
+        w.prop('no-map', b'')
+        w.prop('reg', u32s(0, 0xAF000000, 0, 0xBF800))
+        w.end()
+        w.end()
+        w.end()
+        w.end()
+        _, root, rsv = next(dtbmm.find_fdts(w.blob()))
+        out = io.StringIO()
+        self.assertEqual(dtbmm.report(root, rsv, out), 0)
+        self.assertIn('"ramoops_mem",', out.getvalue())
+        self.assertIn('0xAF000000, 0x000BF800', out.getvalue())
+        self.assertIn('No /memory banks', out.getvalue())
+        out = io.StringIO()
+        largest = dtbmm.report(root, rsv, out, dram=(0x80000000, 0x180000000))
+        self.assertEqual(largest, 0x200000000 - 0xAF0BF800)
+
 
 if __name__ == '__main__':
     unittest.main()

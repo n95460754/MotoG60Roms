@@ -71,10 +71,13 @@ There is no flash to write a log window to. Two channels instead:
 1. **Live, over USB** (the main one). The G60's USB controller is a DWC3, the same IP as the Pixel's, so the Pixel
    port's USB gadget driver (`AkitaUsbGadget.h`, CDC-ECM, `en0` at 169.254.7.2, SSH) ports with a new base address
    (`0x0A600000`) and Qualcomm PHY setup. From the PC: `ssh` and a kernel log stream.
-2. **Retained RAM** (for crashes). Many Qualcomm phones keep DRAM contents across a *warm* reset (that is what
-   Android's `ramoops`/pstore uses). Reserve 2 MiB at a fixed address outside every carve-out, have the kernel copy
-   its log ring there, and have DarwinBoot print it on the next `fastboot boot`. **Test first** on the G60: write a
-   pattern from UEFI, warm-reset, read it back. (On the Pixel it did *not* survive; on Qualcomm it usually does.)
+2. **Retained RAM** (for crashes). The G60 already has Android's `ramoops` region at **`0xAF000000` (766 KiB)**,
+   which pstore uses precisely because it survives a *warm* reset. Have the kernel copy its log ring there and
+   DarwinBoot print it on the next `fastboot boot`. Still worth one test from UEFI: write a pattern, warm-reset,
+   read it back. (On the Pixel RAM did *not* survive; on Qualcomm it usually does.)
+
+The RAM disk window must avoid `0xAEFA1000..0xAF0C0000` (Motorola's debug regions, incl. ramoops): DarwinBoot
+takes the largest run from the UEFI memory map, where the `MMI Debug` row keeps it out.
 
 ## What persists
 

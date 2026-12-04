@@ -3,19 +3,23 @@
 //
 // hanoip (Moto G60) memory map.
 //
-// STARTING POINT ONLY: these rows are surya's (same SM7150-AC SoC). The register blocks are part of
-// the SoC and match; the DDR carve-outs (HYP, QTEE, TZApps, PIL_REGION, Display Reserved...) are set
-// by Motorola's firmware and can differ. Before the first boot, regenerate the "DDR Regions" block
-// from YOUR phone's DTB:
+// Rows start from Mu-Silicium's surya (same SM7150-AC SoC) and were checked against hanoip's own device
+// trees (moto-common/android_device_motorola_hanoip-kernel @ 865268de: sdmmagpie-hanoi-base.dtb and
+// dtbo.img), see docs/device-report.md. Every no-map carve-out of hanoip lies inside a Reserv row below:
 //
-//   python3 tools/dtb-to-memorymap.py stock.dtb > ddr-rows.txt
+//   hyp_region      0x85700000 +0x600000   -> HYP
+//   xbl_aop_mem     0x85E00000 +0x1FF000   -> MPSS_EFS, AOP, AOP CMD DB, GPU PRR (+ gap, not described)
+//   sec_apps        0x85FFF000 +0x1000     -> gap (not described = never used)
+//   smem            0x86000000 +0x200000   -> SMEM
+//   removed_region  0x86200000 +0x4100000  -> QTEE + TZApps (TZApps widened to TzAppsRegnSize 0x3E00000)
+//   camera..gpu     0x8AB00000 .. 0x97717000 -> PIL_REGION
+//   cont_splash/disp_rdump/dfps 0x9C000000 +0x1800000 -> Display Reserved
+//   qseecom_region  0x9E400000 +0x1400000  -> TGCM
+//   Motorola debug  0xAEFA1800 .. 0xAF0BF800 (mmi_annotate, tzlog_dump, wdog_cpuctx, ramoops) -> MMI Debug
 //
-// and compare. A wrong carve-out here = the modem/TZ memory gets overwritten = instant reset.
+// ramoops (0xAF000000, 766 KiB) is RAM that survives a warm reset on this phone (Android's pstore):
+// the RAM-only port's crash log goes there (docs/ram-only-boot.md).
 //
-// RAM-only boot: the macOS root RAM disk is placed by DarwinBoot in the largest free run ABOVE
-// 0xA0000000 (the second DDR bank on 6 GiB phones), never inside the rows below.
-//
-
 STATIC
 EFI_MEMORY_REGION_DESCRIPTOR
 gMemoryDescriptor[] = {
@@ -27,12 +31,12 @@ gMemoryDescriptor[] = {
   {"DXE Heap",           0x81320000, 0x03600000, AddMem, SYS_MEM, SYS_MEM_CAP, Conv,   WRITE_BACK_XN},
   {"HYP",                0x85700000, 0x00600000, AddMem, SYS_MEM, SYS_MEM_CAP, Reserv, WRITE_BACK_XN},
   {"MPSS_EFS",           0x85D00000, 0x00200000, AddMem, SYS_MEM, SYS_MEM_CAP, Reserv, UNCACHED_UNBUFFERED_XN},
-  {"AOP",                0x85F00000, 0x00020000, AddMem, SYS_MEM, SYS_MEM_CAP, Conv,   WRITE_BACK_XN},
+  {"AOP",                0x85F00000, 0x00020000, AddMem, SYS_MEM, SYS_MEM_CAP, Reserv, WRITE_BACK_XN},   // hanoip: inside no-map xbl_aop_mem
   {"AOP CMD DB",         0x85F20000, 0x00020000, AddMem, MEM_RES, WRITE_COMBINEABLE, Reserv, UNCACHED_UNBUFFERED_XN},
   {"GPU PRR",            0x85F40000, 0x00010000, AddMem, MEM_RES, WRITE_COMBINEABLE, Reserv, UNCACHED_UNBUFFERED_XN},
   {"SMEM",               0x86000000, 0x00200000, AddMem, MEM_RES, WRITE_COMBINEABLE,   Reserv, UNCACHED_UNBUFFERED},
   {"QTEE",               0x86200000, 0x00B00000, AddMem, MEM_RES, UNCACHEABLE, Reserv, UNCACHED_UNBUFFERED_XN},
-  {"TZApps",             0x86D00000, 0x02200000, AddMem, MEM_RES, UNCACHEABLE, Reserv, UNCACHED_UNBUFFERED_XN},
+  {"TZApps",             0x86D00000, 0x03E00000, AddMem, MEM_RES, UNCACHEABLE, Reserv, UNCACHED_UNBUFFERED_XN},
   {"PIL_REGION",         0x8AB00000, 0x0DA00000, AddMem, SYS_MEM, SYS_MEM_CAP, Reserv, UNCACHED_UNBUFFERED_XN},
   {"Display Reserved",   0x9C000000, 0x01800000, AddMem, MEM_RES, SYS_MEM_CAP, Reserv, WRITE_THROUGH_XN},
   {"TGCM",               0x9E400000, 0x01400000, AddMem, MEM_RES, WRITE_COMBINEABLE, Reserv, UNCACHED_UNBUFFERED_XN},
@@ -43,6 +47,7 @@ gMemoryDescriptor[] = {
   {"UEFI Stack",         0x9FF90000, 0x00040000, AddMem, SYS_MEM, SYS_MEM_CAP, BsData, WRITE_BACK_XN},
   {"Log Buffer",         0x9FFF7000, 0x00008000, AddMem, SYS_MEM, SYS_MEM_CAP, RtData, WRITE_BACK_XN},
   {"Info Blk",           0x9FFFF000, 0x00001000, AddMem, SYS_MEM, SYS_MEM_CAP, RtData, WRITE_BACK_XN},
+  {"MMI Debug",          0xAEFA1000, 0x0011F000, AddMem, MEM_RES, UNCACHEABLE, Reserv, UNCACHED_UNBUFFERED_XN},   // hanoip dtbo, 4 KiB aligned
 
   // Other Memory Regions
   {"AOP_SS_MSG_RAM",     0x0C300000, 0x00100000, NoHob,  MMAP_IO, INITIALIZED, Conv,   NS_DEVICE},
