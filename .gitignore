@@ -5,3 +5,4 @@ kernel/a76emu/test_a76emu
 *.img
 *.sparse
 Binaries/
+out/

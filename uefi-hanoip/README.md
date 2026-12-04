@@ -10,8 +10,13 @@ git clone --recursive https://github.com/Project-Silicium/Mu-Silicium
 cp -r uefi-hanoip/Platforms/Motorola/hanoipPkg Mu-Silicium/Platforms/Motorola/
 # ACPI: start from surya's tables (same SoC); the DSC expects them at Silicium-ACPI/Platforms/Motorola/hanoip
 cp -r Mu-Silicium/Silicium-ACPI/Platforms/Xiaomi/surya Mu-Silicium/Silicium-ACPI/Platforms/Motorola/hanoip
-# firmware blobs from YOUR phone (never from surya): Binaries/hanoip/RawFiles/{SecParti.cfg,uefipil.cfg,QcomChargerCfg.cfg}
-cd Mu-Silicium && ./build_uefi.sh -d hanoip
+cp uefi-hanoip/Resources/Configs/hanoip.toml Mu-Silicium/Resources/Configs/
+# DTB the ABL matches: hanoip's real kernel DTB
+git clone --depth 1 https://github.com/moto-common/android_device_motorola_hanoip-kernel
+cp android_device_motorola_hanoip-kernel/dtbs/sdmmagpie-hanoi-base.dtb Mu-Silicium/Resources/DTBs/hanoip.dtb
+# Qualcomm DXE drivers: first build uses surya's (same SoC); replace with hanoip's own when extracted
+cp -r Mu-Silicium/Binaries/surya Mu-Silicium/Binaries/hanoip
+cd Mu-Silicium && python3 build_uefi.py -d hanoip      # -> Mu-hanoip.img
 ```
 
 ## Before the first `fastboot boot`
@@ -20,3 +25,9 @@ cd Mu-Silicium && ./build_uefi.sh -d hanoip
    `Library/MemoryMapLib/MemoryMapLib.c` (the rows there are surya's). A wrong carve-out resets the phone.
 2. `USE_CUSTOM_DISPLAY_DRIVER = 0`: the panel stays as ABL lit it (simple framebuffer, 1080x2460).
 3. Only `fastboot boot`. Never `fastboot flash` anything from this project.
+
+## Build log
+
+* First build (Mu-Silicium `147965d7`, clang 18): **success**, `Mu-hanoip.img` 1,308,672 bytes,
+  boot image header v1, gzip kernel = boot shim + UEFI FD, appended DTB = `sdmmagpie-hanoi-base.dtb`.
+  Untested on the phone yet. Built images are not committed (they contain Qualcomm DXE binaries).
