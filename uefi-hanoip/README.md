@@ -18,6 +18,8 @@ cp android_device_motorola_hanoip-kernel/dtbs/sdmmagpie-hanoi-base.dtb Mu-Silici
 cp -r Mu-Silicium/Binaries/surya Mu-Silicium/Binaries/hanoip
 # UniXNU boot chain: keep the ABL's FDT address for UniXNURamDiskDxe (payload discovery)
 git -C Mu-Silicium apply ../uefi-hanoip/patches/0001-sec-entry-argument-hob.patch
+# UniXNU builds (-D UNIXNU=1): no Windows KernelErrataPatcher hooks in BdsDxe
+git -C Mu-Silicium apply ../uefi-hanoip/patches/0002-unixnu-no-kernel-errata-patcher.patch
 cd Mu-Silicium && python3 build_uefi.py -d hanoip      # -> Mu-hanoip.img
 ```
 
@@ -41,3 +43,10 @@ instructions. UniXNU's `UniXNURamDiskDxe` finds the payload through `/chosen/lin
 read from the entry-argument HOB (`DAEE82E6-8090-4E72-BFB9-78C13CD4E359`). The patch keeps x0 in x28 (unused on the
 path to `SecEntry`), passes it to `SecEntry` and builds that HOB. Without it the UniXNU menu showed
 "built-in configuration / no boot entry found" on the phone (test B, Dec 2026).
+
+## patches/0002-unixnu-no-kernel-errata-patcher.patch
+
+SiliciumPkg links `KernelErrataPatcherLib` into BdsDxe. At ReadyToBoot it replaces `gBS->AllocatePages` and
+`gBS->ExitBootServices` to find and patch Windows' winload. With UniXNU, DarwinBoot's call to ExitBootServices
+ran every EBS handler and then never returned (tests H-J); test K showed `gBS->ExitBootServices` owned by BdsDxe
+(`6D33944A-...`) instead of DxeCore. The patch leaves the library out when `UNIXNU` is defined.
