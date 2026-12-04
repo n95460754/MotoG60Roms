@@ -134,3 +134,14 @@ unixnu = "../UniXNU"
 
 [package.defconfig]
 "macos-27.3-26C5035r" = "hanoip_macos_defconfig"
+
+[bootimg.image]
+# The boot image layout of the Mu-Silicium image that booted on the phone (page 2048, Mu's mkbootimg addresses,
+# header v1), and the payload compressed the way UniXNURamDiskDxe expands it (as sheng).
+header_version = 1
+pagesize = 2048
+base = 0x10000000
+kernel_offset = 0x00008000
+ramdisk_offset = 0x01000000
+tags_offset = 0x00000100
+ramdisk_compression = "uefi-chunks"
