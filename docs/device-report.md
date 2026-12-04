@@ -52,3 +52,21 @@ with nothing to boot). Holding Volume Up during boot opens the Mu boot manager.
 
 Phase 2 image: `HanoipBootManagerLib` prints the CPU ID registers (16K pages, PAC) and the UEFI memory
 map on that screen for 60 s.
+
+## CPU and memory report (phase 2): PASSED
+
+Read by `HanoipBootManagerLib` on the phone (boot CPU):
+
+| Register | Value | Meaning |
+|---|---|---|
+| MIDR_EL1 | `0x51DF805E` | Qualcomm (0x51) Kryo 470 Silver, part 0x805 (Cortex-A55 based) |
+| ID_AA64MMFR0_EL1 | `0x101122` | **TGran16 = 1: 16 KiB pages supported, macOS can run**; 40-bit PA; 4K/64K also supported |
+| ID_AA64ISAR0_EL1 | `0x0000100010211120` | AES, SHA1/2, CRC32, LSE atomics, RDM, DotProd; no SHA3/FHM/FlagM |
+| ID_AA64ISAR1_EL1 | `0x100001` | **no pointer authentication, no JSCVT**, LRCPC = 1 (LDAPR, no LDAPUR), DPB |
+
+Exactly what docs/pac-less-cpu.md assumed: pacfix + a76emu are required, and FlagM, FRINTTS, SB and LRCPC2
+need emulation too.
+
+UEFI memory map: 6092 MiB described, 5741 MiB usable after boot, **largest usable run starts at
+`0xAF0C0000`** (right after the MMI Debug row) and is ~5.3 GiB: that is what DarwinBoot will hand to XNU.
+The Motorola debug/ramoops region at `0xAF000000` is EfiReservedMemoryType: reserved, as intended.

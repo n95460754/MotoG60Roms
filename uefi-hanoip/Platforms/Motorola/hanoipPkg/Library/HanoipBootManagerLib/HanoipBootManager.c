@@ -32,6 +32,7 @@ HanoipPrintCpu (VOID)
 
   Print (L"== hanoip macOS port: CPU check ==\n");
   Print (L"MIDR %016lx (part %03x: %s)  MPIDR %lx\n", Midr, Part,
+         Part == 0x805 ? L"Kryo 470 Silver/A55" : Part == 0x804 ? L"Kryo 470 Gold/A76" :
          Part == 0xD05 ? L"Cortex-A55" : Part == 0xD0B ? L"Cortex-A76" : L"?", Mpidr & 0xFFFFFF);
   Print (L"ID_AA64MMFR0 %016lx\n", Mmfr0);
   Print (L"ID_AA64ISAR0 %016lx\n", Isar0);

@@ -43,7 +43,7 @@ What changes compared with the Pixel port:
 `scripts/pack-ramroot.py root.img -o root.sparse --download-limit <max-download-size> --ram <largest run>`
 checks both and refuses a root that would leave macOS less than ~2 GiB to work in.
 
-### Budget (6 GiB phone, first estimate, to be replaced by measured numbers)
+### Budget (6 GiB phone; measured: largest usable run ~5.3 GiB from 0xAF0C0000, docs/device-report.md)
 
 | | MiB |
 |---|---|

@@ -21,8 +21,9 @@ cores  = [
   { mpidr = 0x600, type = "cortex-a76" }, { mpidr = 0x700, type = "cortex-a76" },
 ]
 boot_cpu = 0x000
-page_size_16k = "verify"   # ID_AA64MMFR0_EL1.TGran16 must be 1: macOS only runs with 16 KiB pages.
-                           # DarwinBoot must print this register on the first boot and stop if it is 0.
+page_size_16k = true       # CONFIRMED on the phone: ID_AA64MMFR0_EL1 = 0x101122 (TGran16 = 1)
+pointer_auth  = false      # CONFIRMED: ID_AA64ISAR1_EL1 = 0x100001 (no APA/API/GPA/GPI, no JSCVT; LRCPC = 1)
+boot_cpu_midr = 0x51DF805E # Qualcomm Kryo 470 Silver (Cortex-A55 based), implementer 0x51, part 0x805
 
 [memory]
 dram_base       = 0x80000000
