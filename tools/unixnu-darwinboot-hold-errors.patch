@@ -1,8 +1,8 @@
 diff --git a/DarwinBootPkg/Driver/DarwinBoot.c b/DarwinBootPkg/Driver/DarwinBoot.c
-index 0d76d14..799a71a 100644
+index 0d76d14..b2fc169 100644
 --- a/DarwinBootPkg/Driver/DarwinBoot.c
 +++ b/DarwinBootPkg/Driver/DarwinBoot.c
-@@ -492,6 +492,79 @@ RunEnd (EFI_MEMORY_DESCRIPTOR *Map, UINTN Size, UINTN Stride, UINT64 Start, UINT
+@@ -492,6 +492,108 @@ RunEnd (EFI_MEMORY_DESCRIPTOR *Map, UINTN Size, UINTN Stride, UINT64 Start, UINT
  // Large diagnostic text straight into the GOP framebuffer: the UEFI text console font is too small to
  // photograph. 5x12 glyphs from DiagFont.h scaled 4x, white on a black box; wraps at the right edge.
  #include "DiagFont.h"
@@ -39,6 +39,35 @@ index 0d76d14..799a71a 100644
 +HanoipEbsProbe (IN EFI_EVENT Event, IN VOID *Context)
 +{
 +  HanoipMark (mHanoipVideo, (UINTN)Context >> 32, (UINT32)(UINTN)Context);
++}
++//
++// Test K: which loaded image holds an address (to see whether gBS->ExitBootServices was replaced by a driver).
++//
++STATIC
++VOID
++HanoipOwner (UINT64 Address, CHAR16 *Out, UINTN OutSize)
++{
++  EFI_HANDLE                 *Handles;
++  UINTN                      Count, Index;
++  EFI_LOADED_IMAGE_PROTOCOL  *Loaded;
++  EFI_DEVICE_PATH_PROTOCOL   *Node;
++  UnicodeSPrint (Out, OutSize, L"%lX NO IMAGE", Address);
++  if (EFI_ERROR (gBS->LocateHandleBuffer (ByProtocol, &gEfiLoadedImageProtocolGuid, NULL, &Count, &Handles))) { return; }
++  for (Index = 0; Index < Count; Index++) {
++    if (EFI_ERROR (gBS->HandleProtocol (Handles[Index], &gEfiLoadedImageProtocolGuid, (VOID **)&Loaded))) { continue; }
++    if ((Address < (UINT64)(UINTN)Loaded->ImageBase) || (Address - (UINT64)(UINTN)Loaded->ImageBase >= Loaded->ImageSize)) { continue; }
++    UnicodeSPrint (Out, OutSize, L"%lX +%lX ?", Address, Address - (UINT64)(UINTN)Loaded->ImageBase);
++    for (Node = Loaded->FilePath; (Node != NULL) && (Node->Type != END_DEVICE_PATH_TYPE);
++         Node = (EFI_DEVICE_PATH_PROTOCOL *)((UINT8 *)Node + (Node->Length[0] | (Node->Length[1] << 8)))) {
++      if ((Node->Type == MEDIA_DEVICE_PATH) && (Node->SubType == MEDIA_PIWG_FW_FILE_DP)) {
++        UnicodeSPrint (Out, OutSize, L"+%lX %g", Address - (UINT64)(UINTN)Loaded->ImageBase, (EFI_GUID *)(Node + 1));
++        break;
++      }
++      if ((Node->Length[0] | (Node->Length[1] << 8)) < 4) { break; }
++    }
++    break;
++  }
++  FreePool (Handles);
 +}
 +STATIC
 +VOID
@@ -82,7 +111,7 @@ index 0d76d14..799a71a 100644
  STATIC CONST UINT64 mDiagFont[] = GLYPH_FONT;
  
  STATIC
-@@ -930,7 +1003,7 @@ LocateInputs (
+@@ -930,7 +1032,7 @@ LocateInputs (
  STATIC
  EFI_STATUS
  EFIAPI
@@ -91,7 +120,7 @@ index 0d76d14..799a71a 100644
    IN UNIXNU_LOADER_PROTOCOL    *This,
    IN CONST UNIXNU_LOADER_BOOT_REQUEST *Request
    )
-@@ -1047,16 +1120,16 @@ Boot (
+@@ -1047,16 +1149,16 @@ Boot (
    Status = Fs->OpenVolume (Fs, &Root);
    if (EFI_ERROR (Status)) { return Status; }
    Status = ReadFile (Root, Request->KernelPath, KERNEL_LIMIT, &Image, &ImageSize);
@@ -112,7 +141,7 @@ index 0d76d14..799a71a 100644
    Offset = 0;
    RamdiskOffset = MAX_UINTN;
    TrustCacheOffset = MAX_UINTN;
-@@ -1070,30 +1143,30 @@ Boot (
+@@ -1070,30 +1172,30 @@ Boot (
    OutsideOffset = MAX_UINTN;
    OutsideCapacity = 0;
    if (!FindOutsideTable (Tree, TreeSize, &OutsideOffset, &OutsideCapacity)) { OutsideOffset = MAX_UINTN; }
@@ -151,7 +180,7 @@ index 0d76d14..799a71a 100644
    }
    //
    // The GPU addon (kernel.macho.gpuaddon, scripts/make-gpu-addon.py): files the kernel writes into the Data volume before its addon
-@@ -1102,23 +1175,23 @@ Boot (
+@@ -1102,23 +1204,23 @@ Boot (
    CopyMem (TreePath, Request->KernelPath, Length);
    StrCatS (TreePath, Length / sizeof (CHAR16) + 11, L".gpuaddon");
    Status = ReadFile (Root, TreePath, SIZE_64MB, &Addon, &AddonSize);
@@ -179,7 +208,7 @@ index 0d76d14..799a71a 100644
    if (Policies != NULL) {
      if ((PolicyOffset == MAX_UINTN) || (U64 ((UINT8 *)Tree + PolicyOffset) != 0) ||
          (U64 ((UINT8 *)Tree + PolicyOffset + 8) != 0) || (PolicySize < 32) ||
-@@ -1126,14 +1199,14 @@ Boot (
+@@ -1126,14 +1228,14 @@ Boot (
          (U64 ((UINT8 *)Policies + 16) == 0) || (U64 ((UINT8 *)Policies + 16) > 16) ||
          (U64 ((UINT8 *)Policies + 24) != PolicySize)) {
        Status = EFI_COMPROMISED_DATA;
@@ -197,7 +226,7 @@ index 0d76d14..799a71a 100644
    RamdiskBytes = ALIGN_VALUE (KeepPacked ? Request->RamdiskSize : RamdiskExpandedSize, EFI_PAGE_SIZE);
    if (ExcludedOffset == MAX_UINTN) {
      Status = AllocateWindow (&Kernel, WindowSize, &Address);
-@@ -1189,7 +1262,7 @@ Boot (
+@@ -1189,7 +1291,7 @@ Boot (
      }
      Allocated = HeadSize;
    }
@@ -206,7 +235,7 @@ index 0d76d14..799a71a 100644
    PlaceImage (Address, &Kernel, TreeSize, RamdiskBytes, TrustCacheSize, AddonSize, PolicySize, &Layout);
    ArgsAddress = Layout.Args;
    TreeAddress = Layout.Tree;
-@@ -1201,7 +1274,7 @@ Boot (
+@@ -1201,7 +1303,7 @@ Boot (
    if (Used > WindowSize - BLOCK_SIZE) {
      Print (L"DARWINBOOT: used %lu window %lu kernel %lu ramdisk %lu\n", (UINT64)Used, (UINT64)WindowSize, (UINT64)(Kernel.End - Kernel.Base), (UINT64)RamdiskBytes);
      Status = EFI_BAD_BUFFER_SIZE;
@@ -215,7 +244,7 @@ index 0d76d14..799a71a 100644
    }
    ZeroMem ((VOID *)(UINTN)Address, (UINTN)Used);
    for (Index = 0; Index < Kernel.Count; Index++) {
-@@ -1251,12 +1324,12 @@ Boot (
+@@ -1251,12 +1353,12 @@ Boot (
    Root->Close (Root); Root = NULL;
    // Every file is read; the block device is asked once more, and only for a tree that wants the record.
    Status = GetMap (&Map, &Capacity, &MapSize, &Key, &Stride);
@@ -230,7 +259,7 @@ index 0d76d14..799a71a 100644
    }
    Print (L"DARWINBOOT: ARM64 va=0x%lx pa=0x%lx args=0x%lx entry=0x%lx owned=0x%lx\n",
           Kernel.Base, Address, ArgsAddress, Address + Kernel.Entry - Kernel.Base, (UINT64)WindowSize);
-@@ -1332,7 +1405,7 @@ Boot (
+@@ -1332,7 +1434,7 @@ Boot (
      Excluded = (UINT8 *)(UINTN)(TreeAddress + ExcludedOffset);
      if (!DescribeWindow (Map, MapSize, Stride, Address, WindowSize, HeadSize, Excluded, ExcludedCapacity, Args, &ExcludedCount)) {
        Status = EFI_LOAD_ERROR;
@@ -239,12 +268,21 @@ index 0d76d14..799a71a 100644
      }
      Print (L"DARWINBOOT: window head=0x%lx usable=0x%lx excluded ranges=%lu of %lu\n",
             HeadSize, Args->MemorySizeActual, (UINT64)ExcludedCount, (UINT64)ExcludedCapacity);
-@@ -1374,15 +1447,19 @@ Boot (
+@@ -1374,15 +1476,28 @@ Boot (
            READ_SYSREG (id_aa64mmfr0_el1) & 0xF, (((READ_SYSREG (id_aa64mmfr0_el1) >> 28) & 0xF) == 0xF) ? "NOT supported" : "supported"));
    DEBUG ((DEBUG_ERROR, "ID_AA64PFR0_EL1  0x%lx\n", READ_SYSREG (id_aa64pfr0_el1)));
    DEBUG ((DEBUG_ERROR, "\nExiting boot services. A green square in the bottom-right\ncorner marks the loader handoff before the kernel branch.\n"));
 +  MARK (0);
 +  HanoipArmEbsProbes (Video);
++  {
++    CHAR16  Who[80];
++    HanoipOwner ((UINT64)(UINTN)gBS->ExitBootServices, Who, sizeof (Who));
++    DiagDraw (Who, 4);
++    HanoipOwner ((UINT64)(UINTN)gBS, Who, sizeof (Who));
++    DiagDraw (Who, 6);
++    HanoipOwner ((UINT64)(UINTN)gBS->AllocatePages, Who, sizeof (Who));
++    DiagDraw (Who, 8);
++  }
    for (Attempt = 0; Attempt < 3; Attempt++) {
      MapSize = Capacity;
      Status = gBS->GetMemoryMap (&MapSize, Map, &Key, &Stride, &Version);
@@ -260,7 +298,7 @@ index 0d76d14..799a71a 100644
      if (InputsOffset != MAX_UINTN) {
        DarwinDescribeInputs (Map, &MapSize, Capacity, Stride, Address, WindowSize, Excluded != NULL, Inputs);
        if (ReleaseOutsidePayload) {
-@@ -1390,6 +1467,7 @@ Boot (
+@@ -1390,6 +1505,7 @@ Boot (
        }
        DarwinWriteInputs ((UINT8 *)(UINTN)(TreeAddress + InputsOffset), Inputs);
      }
@@ -268,7 +306,7 @@ index 0d76d14..799a71a 100644
      if (OutsideOffset != MAX_UINTN) {
        {
          DARWIN_PHYS_RANGE  InputEx[DARWIN_INPUT_COUNT];
-@@ -1410,13 +1488,16 @@ Boot (
+@@ -1410,13 +1526,16 @@ Boot (
                           (UINT8 *)(UINTN)(TreeAddress + OutsideOffset), OutsideCapacity, &OutsideBytes);
        }
      }
@@ -286,7 +324,7 @@ index 0d76d14..799a71a 100644
        if (Excluded == NULL) {
          DarwinEnter (ArgsAddress, Address + Kernel.Entry - Kernel.Base, Address, WindowSize, Video[0], Video[2] * Video[4]);
          CpuDeadLoop ();
-@@ -1428,10 +1509,13 @@ Boot (
+@@ -1428,10 +1547,13 @@ Boot (
          if (DarwinRangeBase (Excluded, Index) > Cursor) { DarwinFlush (Cursor, DarwinRangeBase (Excluded, Index) - Cursor); }
          Cursor = DarwinRangeBase (Excluded, Index) + DarwinRangeSize (Excluded, Index);
        }
@@ -300,7 +338,7 @@ index 0d76d14..799a71a 100644
      if (Status != EFI_INVALID_PARAMETER) { CpuDeadLoop (); }
    }
    CpuDeadLoop ();
-@@ -1450,8 +1534,60 @@ Fail:
+@@ -1450,8 +1572,60 @@ Fail:
    return Status;
  }
  
