@@ -1,0 +1,48 @@
+# Moto G60 / G40 Fusion ("hanoip") board facts for the macOS RAM-boot port.
+# Equivalent of the Pixel 8a port's UniXNU-akita/board.toml + the constants in make-akita-adt.py.
+#
+# "source" says where each value comes from. "verify" = check on YOUR phone before trusting it.
+
+[device]
+codename      = "hanoip"
+models        = ["XT2135-1", "XT2135-2", "XT2137-1 (G40 Fusion)"]
+soc           = "SM7150-AC (Snapdragon 732G, 'Moorea')"   # source: Motorola spec sheet
+uefi_platform = "uefi-hanoip/Platforms/Motorola/hanoipPkg" # derived from Mu-Silicium suryaPkg (same SoC)
+
+[cpu]
+# Kryo 470: 6x Silver = Cortex-A55, 2x Gold = Cortex-A76. ARMv8.2: NO pointer authentication,
+# no JSCVT/FCMA/FlagM/FRINTTS/LRCPC2  -> docs/pac-less-cpu.md
+# MPIDR affinity values: Linux sm7150.dtsi cpu@0..cpu@700 (DynamIQ: Aff1 = core number).
+cores  = [
+  { mpidr = 0x000, type = "cortex-a55" }, { mpidr = 0x100, type = "cortex-a55" },
+  { mpidr = 0x200, type = "cortex-a55" }, { mpidr = 0x300, type = "cortex-a55" },
+  { mpidr = 0x400, type = "cortex-a55" }, { mpidr = 0x500, type = "cortex-a55" },
+  { mpidr = 0x600, type = "cortex-a76" }, { mpidr = 0x700, type = "cortex-a76" },
+]
+boot_cpu = 0x000
+page_size_16k = "verify"   # ID_AA64MMFR0_EL1.TGran16 must be 1: macOS only runs with 16 KiB pages.
+                           # DarwinBoot must print this register on the first boot and stop if it is 0.
+
+[memory]
+dram_base       = 0x80000000
+dram_size       = "6 GiB (XT2135-1); 4 GiB variants exist for the G40 Fusion"   # verify: tools/dtb-to-memorymap.py
+framebuffer     = { base = 0x9C000000, size = 0x01800000 }   # source: surya map "Display Reserved"; verify
+uefi_fd_base    = 0x9FC00000                                 # source: suryaPkg (MooreaPkg layout)
+
+[interrupts]
+gic        = "GICv3 (GIC-500)"
+gicd       = 0x17A00000        # source: surya MemoryMapLib "APSS_GIC500_GICD"
+gicr       = 0x17A60000        # source: surya MemoryMapLib "APSS_GIC500_GICR", 0x20000 per CPU
+timer_hz   = 19200000          # Qualcomm QTimer / arch timer, 19.2 MHz
+
+[peripherals]
+watchdog   = 0x17C10000        # APSS_WDT_TMR1: keep it disabled or pet it (the Pixel port pets its own)
+pshold     = 0x0C264000        # write 0 = power off / reset through the PMIC
+usb_dwc3   = 0x0A600000        # USB30_PRIM: DWC3, same IP as the Pixel's -> reuse AkitaUsbGadget (CDC-ECM)
+spmi       = 0x0C400000        # PMIC arbiter: power key and volume keys live in the PM6150 PON block
+ufs        = "NOT USED"        # RAM-only boot: the phone's storage is never touched
+
+[display]
+panel       = "6.8in 1080x2460 LCD, 120 Hz"   # source: Motorola spec sheet
+mode        = "simple framebuffer left lit by ABL/UEFI (NativeGOPDisplay), like the Pixel port's start"
+touch       = "verify: adb shell getevent -il | grep -A3 -i touch"  # the IC differs between panel vendors

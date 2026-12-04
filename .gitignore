@@ -1,0 +1,7 @@
+__pycache__/
+*.pyc
+kernel/a76emu/test_a76emu
+*.dtb
+*.img
+*.sparse
+Binaries/
