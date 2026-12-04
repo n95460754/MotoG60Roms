@@ -31,7 +31,7 @@ gMemoryDescriptor[] = {
   // hanoip: Motorola's ABL loads the boot image's FDT (base + 0x1E00000) and ramdisk (base + 0x2000000) here.
   // UniXNU's payload is that ramdisk, read until DarwinBoot copies it, so UEFI must not allocate here: the DXE
   // heap moved to 0xB0000000 (an overwritten payload made DarwinBoot fail with Invalid Parameter, Dec 2026).
-  // Room for a compressed payload: 0x82000000..0x85700000 (55 MiB).
+  // Measured (test F): a 39.7 MB ramdisk at 0x83128800..0x856FF020, placed top-down below HYP; room for ~60 MB.
   {"ABL Load",           0x81320000, 0x043E0000, AddMem, SYS_MEM, SYS_MEM_CAP, BsData, WRITE_BACK_XN},
   {"HYP",                0x85700000, 0x00600000, AddMem, SYS_MEM, SYS_MEM_CAP, Reserv, WRITE_BACK_XN},
   {"MPSS_EFS",           0x85D00000, 0x00200000, AddMem, SYS_MEM, SYS_MEM_CAP, Reserv, UNCACHED_UNBUFFERED_XN},
