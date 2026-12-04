@@ -28,7 +28,11 @@ gMemoryDescriptor[] = {
   // DDR Regions
   {"Kernel",             0x80000000, 0x00600000, AddMem, SYS_MEM, SYS_MEM_CAP, Conv,   WRITE_BACK_XN},
   {"DBI Dump",           0x80600000, 0x00D20000, NoHob,  MMAP_IO, INITIALIZED, Conv,   UNCACHED_UNBUFFERED_XN},
-  {"DXE Heap",           0x81320000, 0x03600000, AddMem, SYS_MEM, SYS_MEM_CAP, Conv,   WRITE_BACK_XN},
+  // hanoip: Motorola's ABL loads the boot image's FDT (base + 0x1E00000) and ramdisk (base + 0x2000000) here.
+  // UniXNU's payload is that ramdisk, read until DarwinBoot copies it, so UEFI must not allocate here: the DXE
+  // heap moved to 0xB0000000 (an overwritten payload made DarwinBoot fail with Invalid Parameter, Dec 2026).
+  // Room for a compressed payload: 0x82000000..0x85700000 (55 MiB).
+  {"ABL Load",           0x81320000, 0x043E0000, AddMem, SYS_MEM, SYS_MEM_CAP, BsData, WRITE_BACK_XN},
   {"HYP",                0x85700000, 0x00600000, AddMem, SYS_MEM, SYS_MEM_CAP, Reserv, WRITE_BACK_XN},
   {"MPSS_EFS",           0x85D00000, 0x00200000, AddMem, SYS_MEM, SYS_MEM_CAP, Reserv, UNCACHED_UNBUFFERED_XN},
   {"AOP",                0x85F00000, 0x00020000, AddMem, SYS_MEM, SYS_MEM_CAP, Reserv, WRITE_BACK_XN},   // hanoip: inside no-map xbl_aop_mem
@@ -48,6 +52,7 @@ gMemoryDescriptor[] = {
   {"Log Buffer",         0x9FFF7000, 0x00008000, AddMem, SYS_MEM, SYS_MEM_CAP, RtData, WRITE_BACK_XN},
   {"Info Blk",           0x9FFFF000, 0x00001000, AddMem, SYS_MEM, SYS_MEM_CAP, RtData, WRITE_BACK_XN},
   {"MMI Debug",          0xAEFA1000, 0x0011F000, AddMem, MEM_RES, UNCACHEABLE, Reserv, UNCACHED_UNBUFFERED_XN},   // hanoip dtbo, 4 KiB aligned
+  {"DXE Heap",           0xB0000000, 0x03600000, AddMem, SYS_MEM, SYS_MEM_CAP, Conv,   WRITE_BACK_XN},   // hanoip: away from the ABL load area
 
   // Other Memory Regions
   {"AOP_SS_MSG_RAM",     0x0C300000, 0x00100000, NoHob,  MMAP_IO, INITIALIZED, Conv,   NS_DEVICE},
