@@ -57,6 +57,33 @@ checks both and refuses a root that would leave macOS less than ~2 GiB to work i
 So: a **Recovery-class** system (BaseSystem: Terminal, Disk Utility, Safari-in-Recovery, Finder-like apps added on
 top) fits. The full 22 GiB macOS system of the Pixel port does **not**, and never will on 6 GiB.
 
+## Measured: macOS 27.3 BaseSystem as the RAM root (Dec 2026)
+
+`BaseSystem` of `UniversalMac_27.3_26C5035r_Restore.ipsw` (`022-22253-021.dmg.aea`, 1,248 MiB, AEA1), decrypted
+on Linux with blacktop's `ipsw fw aea` (key from Apple's public key service), UDIF decoded with UniXNU's
+`scripts/unixnu/udif.py`:
+
+| | |
+|---|---|
+| raw disk (GPT + APFS) | **1,752 MiB** |
+| AKSPRS01 packed (zero pages dropped) | 1,663 MiB (94.9% of pages are used) |
+| zlib-6 estimate | ~1,270 MiB (the files inside are already APFS-compressed) |
+| RAM after root + kernel (5,391 MiB run) | ~3,479 MiB: **fits** |
+| one `fastboot boot` (768 MiB) | **does not fit**, even compressed |
+
+**Decision: a second fastboot, inside our UEFI.** Motorola's ABL limits one download to 768 MiB, but our UEFI
+already carries Qualcomm's USB device stack (`UsbfnDwc3Dxe`, which produces the standard
+`EFI_USBFN_IO_PROTOCOL`). A small UEFI app ("RamFastboot") speaks the fastboot protocol over it, with a download
+buffer allocated from the 5.3 GiB free run, so the PC sends the RAM root with the ordinary `fastboot` tool:
+
+```
+fastboot boot Mu-hanoip.img            # Motorola ABL: UEFI + kernel (small)
+fastboot stage basesystem.sparse       # our UEFI's fastboot: the RAM root, no 768 MiB limit
+fastboot continue                      # DarwinBoot gets the root as RAMDisk, boots XNU
+```
+
+Still RAM only: nothing is written to the phone's storage. Pruning the root stays useful for the RAM budget.
+
 ## Making the root small
 
 Start from the BaseSystem of the macOS 26.5 IPSW (what the Pixel port's Recovery stage used) and remove what a
