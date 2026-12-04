@@ -8,6 +8,8 @@
 
 [Sources]
   HanoipBootManager.c
+  RamFastboot.c
+  RamFastboot.h
 
 [Packages]
   MdePkg/MdePkg.dec
@@ -19,7 +21,11 @@
   DebugLib
   UefiBootServicesTableLib
   UefiLib
+  UefiRuntimeServicesTableLib
   MemoryAllocationLib
+  BaseLib
+  BaseMemoryLib
+  PrintLib
   RfsProtectionLib
 
 [Guids]
@@ -28,3 +34,4 @@
 
 [Protocols]
   gQcomScmProtocolGuid
+  gEfiUsbFunctionIoProtocolGuid

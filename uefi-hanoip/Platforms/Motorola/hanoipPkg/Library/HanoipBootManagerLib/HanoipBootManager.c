@@ -6,6 +6,8 @@
 #include <Library/UefiLib.h>
 #include <Library/MemoryAllocationLib.h>
 
+#include "RamFastboot.h"
+
 //
 // hanoip (Moto G60) port: derived from QcomPkg's PlatformBootManagerLib. The only change is
 // DeviceBootManagerUnableToBoot(): with no OS to boot (the normal case for now), it prints what the
@@ -177,8 +179,15 @@ DeviceBootManagerUnableToBoot ()
   HanoipPrintCpu ();
   Print (L"\n");
   HanoipPrintMemory ();
-  Print (L"\nTake a photo of this screen. Power-off in 60 seconds.\n");
-  gBS->Stall (60 * 1000 * 1000);
+  Print (L"\n");
+  //
+  // RamFastboot: our own fastboot over USB, without the ABL's 768 MiB limit. It returns when the PC sends
+  // `fastboot continue`; for now (no OS yet) the normal no-OS path follows and powers the phone off.
+  //
+  if (EFI_ERROR (RamFastbootRun ())) {
+    Print (L"\nTake a photo of this screen. Power-off in 60 seconds.\n");
+    gBS->Stall (60 * 1000 * 1000);
+  }
 }
 
 STATIC
