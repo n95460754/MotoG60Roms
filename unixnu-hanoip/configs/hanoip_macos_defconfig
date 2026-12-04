@@ -9,3 +9,5 @@ CONFIG_XNU_KERNEL_CHAINED_FIXUPS=y
 # source storage needs NativeAES with the prelinked crypto closure (build-xnu-4k-baseline.sh); that is
 # milestone 2, together with RamFastboot's RAM root.
 # CONFIG_XNU_NATIVE_RAM_BLOCK is not set
+# Board symbols the macOS kernel patches expect (scripts/build-hanoip-stubs.py, package/HanoipStubs.c).
+CONFIG_XNU_EXTRA_LD_ARCHIVES="-Wl,-force_load,{tree}/build/hanoip-stubs/libHanoipStubs.a"

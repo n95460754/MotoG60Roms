@@ -34,6 +34,7 @@ archives = [
   "build-libpthread-kernel.py",
   "component:SoftwareAES",
   "component:AppleKeyStoreState",
+  "build-hanoip-stubs.py",
 ]
 
 [firmware]

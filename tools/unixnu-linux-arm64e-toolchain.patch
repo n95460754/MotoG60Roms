@@ -1,3 +1,27 @@
+diff --git a/scripts/linux/prepare-xnu.py b/scripts/linux/prepare-xnu.py
+index efef7a6..871ca8d 100755
+--- a/scripts/linux/prepare-xnu.py
++++ b/scripts/linux/prepare-xnu.py
+@@ -10,6 +10,7 @@ Each rewrite checks whether it is still needed, so both modes can run on every b
+ """
+ from pathlib import Path
+ import shutil
++import os
+ import subprocess
+ import sys
+ 
+@@ -120,7 +121,10 @@ def build_cc_kext():
+     objects.mkdir(parents=True, exist_ok=True)
+     out.parent.mkdir(parents=True, exist_ok=True)
+     for name in PROFILE_SOURCES:
+-        subprocess.run(['xcrun', 'clang', '-target', 'arm64-apple-ios17.0', '-arch', 'arm64', '-isysroot', FAKEROOT,
++        # The kernel's own triple (DARWIN_TRIPLE from the build driver: arm64e for the arm64e profiles); a plain
++        # arm64 archive is ignored by an arm64e kernel link.
++        triple = os.environ.get('DARWIN_TRIPLE', 'arm64-apple-ios17.0')
++        subprocess.run(['xcrun', 'clang', '-target', triple, '-arch', triple.split('-')[0], '-isysroot', FAKEROOT,
+                         '-mkernel', '-DKERNEL_USE', '-O3', '-fPIC', '-w',
+                         '-I', rt / 'include', '-I', FAKEROOT / 'System/Library/Frameworks/Kernel.framework/Headers',
+                         '-idirafter', src / 'Libc/include', '-idirafter', XNU / 'libsyscall/wrappers',
 diff --git a/scripts/unixnu/kernel.py b/scripts/unixnu/kernel.py
 index 8c74739..fdf990f 100644
 --- a/scripts/unixnu/kernel.py
