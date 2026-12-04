@@ -1,8 +1,8 @@
 diff --git a/scripts/unixnu/kernel.py b/scripts/unixnu/kernel.py
-index 8c74739..9360d2a 100644
+index 8c74739..fdf990f 100644
 --- a/scripts/unixnu/kernel.py
 +++ b/scripts/unixnu/kernel.py
-@@ -99,13 +99,23 @@ def linux_env(ctx):
+@@ -99,13 +99,28 @@ def linux_env(ctx):
          if not path.exists():
              raise Error(f'{path} missing; run "sudo scripts/linux/setup-toolchain.py {toolchain}"')
      fakeroot = ctx.tree / '.cache/fakeroot'
@@ -14,8 +14,13 @@ index 8c74739..9360d2a 100644
 +    ios = str(ctx.board.get('os', {}).get('ios_version', '17.0')) if ctx and arch == 'arm64e' else '17.0'
 +    extra = '-mllvm -disable-atexit-based-global-dtor-lowering'
 +    if arch == 'arm64e':
-+        extra = ('-fptrauth-function-pointer-type-discrimination ' + extra +
-+                 ' -D__ARM_ARCH_8_2__=1 -D__ARM_ARCH_8_3__=1 -D__ARM_ARCH_8_4__=1 -D__ARM_ARCH_8_5__=1')
++        # The __ARM_ARCH_8_x__ levels Apple clang predefines for -mcpu=apple-a14 select XNU code that needs those
++        # CPU features (DIT at 8.4, EIS/DSSBS at 8.5). [kernel] arm_arch lowers them for a board whose CPU is
++        # older, e.g. "8.2" for Cortex-A76/A55.
++        level = str(ctx.board.get('kernel', {}).get('arm_arch', '8.5'))
++        minor = int(level.split('.')[1]) if level.startswith('8.') else 5
++        extra = ('-fptrauth-function-pointer-type-discrimination ' + extra + ''.join(
++            f' -D__ARM_ARCH_8_{v}__=1' for v in range(2, minor + 1)))
      return {'PATH': os.pathsep.join([str(clt / 'bin'), str(toolchain / 'bin'), os.environ.get('PATH', '')]),
              'LC_ALL': 'C', 'CLT_PREFIX': str(clt), 'XCTOOLCHAIN_PREFIX': str(xctoolchain),
              'XNU_TOOLCHAIN_BIN': f'{clt / "bin"} {xctoolchain / "bin"}',

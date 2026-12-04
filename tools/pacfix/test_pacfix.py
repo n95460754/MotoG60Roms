@@ -58,6 +58,12 @@ VECTORS = [
     (le(0x20, 0x40, 0x28, 0x1e), 'frint32/64!', None),                                 # frint32z s0, s1
     (le(0x62, 0xc0, 0x69, 0x1e), 'frint32/64!', None),                                 # frint64x d2, d3
     (le(0xff, 0x30, 0x03, 0xd5), 'sb', pacfix.ISB),
+    (le(0xa2, 0x42, 0x1b, 0xd5), 'dit/ssbs', pacfix.NOP),                              # msr DIT, x2
+    (le(0xa3, 0x42, 0x3b, 0xd5), 'dit/ssbs', 0xAA1F03E3),                              # mrs x3, DIT -> mov x3, xzr
+    (le(0x5f, 0x41, 0x03, 0xd5), 'dit/ssbs', pacfix.NOP),                              # msr DIT, #1
+    (le(0xc4, 0x42, 0x1b, 0xd5), 'dit/ssbs', pacfix.NOP),                              # msr SSBS, x4
+    (le(0xc5, 0x42, 0x3b, 0xd5), 'dit/ssbs', 0xAA1F03E5),                              # mrs x5, SSBS
+    (le(0x3f, 0x40, 0x03, 0xd5), 'dit/ssbs', pacfix.NOP),                              # msr SSBS, #0
     (le(0x41, 0x80, 0x5f, 0xd9), 'rcpc2!', None),                                      # ldapur x1,[x2,#-8]
     (le(0x41, 0x00, 0x40, 0x19), 'ldapur', le(0x41, 0xc0, 0xbf, 0x38)),                # ldapurb -> ldaprb
     (le(0x41, 0x40, 0x00, 0x59), 'rcpc2!', None),                                      # stlurh #4
@@ -74,6 +80,9 @@ FINE_ON_ARMV82 = [
     0xD63F0100,                   # blr x8
     0xD61F0100,                   # br x8
     0xD503201F,                   # nop
+    le(0x81, 0x42, 0x38, 0xd5),   # mrs x1, UAO   (ARMv8.2: present)
+    le(0x7f, 0x41, 0x00, 0xd5),   # msr UAO, #1
+    le(0x9f, 0x41, 0x00, 0xd5),   # msr PAN, #1
 ]
 
 
@@ -87,6 +96,11 @@ class Classify(unittest.TestCase):
         for insn in FINE_ON_ARMV82:
             with self.subTest(insn=f'{insn:08x}'):
                 self.assertEqual(pacfix.classify(insn), (None, None))
+
+    def test_xaflag_is_not_ssbs(self):
+        """XAFLAG (op1 0) and MSR SSBS, #imm (op1 3) differ only in op1."""
+        self.assertEqual(pacfix.classify(0xD500403F)[0], 'flagm!')
+        self.assertEqual(pacfix.classify(0xD503403F)[0], 'dit/ssbs')
 
     def test_key_sysregs_only_with_kernel(self):
         msr = le(0x01, 0x21, 0x18, 0xd5)   # msr APIAKeyLo_EL1, x1

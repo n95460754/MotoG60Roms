@@ -27,6 +27,7 @@ Strategy (see docs/pac-less-cpu.md): pointers are simply never signed. Then ever
         LDAPUR/STLUR #0        -> LDAPR / STLR
         SB                     -> ISB
         MSR/MRS AP*Key_EL1     -> NOP / MOV Xt, XZR   (kernel code only, --kernel)
+        MSR/MRS DIT, SSBS      -> NOP / MOV Xt, XZR   (ARMv8.4/8.5 PSTATE bits; timing only)
     left in place and reported (the kernel's trap emulator, kernel/a76emu, handles them):
         LDRAA with an offset that no plain LDR can encode, FJCVTZS, CFINV, RMIF, SETF8/16,
         AXFLAG/XAFLAG, FRINT32/64 (scalar), LDAPUR/STLUR with an offset, ERETAA/ERETAB.
@@ -123,6 +124,15 @@ def classify(insn, kernel=False):
             if insn & (1 << 21):                             # MRS Xt, AP*Key -> MOV Xt, XZR
                 return 'pac-key-sysreg', 0xAA1F03E0 | rd
             return 'pac-key-sysreg', NOP
+
+    # --- DIT (ARMv8.4) and SSBS (ARMv8.5) PSTATE bits: absent on Cortex-A76/A55, usable from EL0 too ----
+    # Both only change timing/speculation, never results: writes become NOP, reads return 0 ("off").
+    if insn & 0xFFFFFFE0 in (0xD51B42A0, 0xD51B42C0):                # MSR DIT/SSBS, Xt
+        return 'dit/ssbs', NOP
+    if insn & 0xFFFFFFE0 in (0xD53B42A0, 0xD53B42C0):                # MRS Xt, DIT/SSBS
+        return 'dit/ssbs', 0xAA1F03E0 | rd                           # MOV Xt, XZR
+    if insn & 0xFFFFF0FF in (0xD503405F, 0xD503403F):                # MSR DIT/SSBS, #imm
+        return 'dit/ssbs', NOP
 
     # --- RCpc with immediate offset (FEAT_LRCPC2) ------------------------------------------------
     if insn & 0x3F200C00 == 0x19000000:

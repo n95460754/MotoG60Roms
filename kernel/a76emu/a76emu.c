@@ -312,6 +312,18 @@ int a76emu_step(struct a76emu_state *s, uint32_t insn, const struct a76emu_mem *
 		s->pc = next;
 		return A76EMU_HANDLED;
 	}
+	/* MSR/MRS DIT and SSBS (register and immediate forms): timing/speculation controls this CPU lacks.
+	 * Writes are dropped, reads return 0 ("off"); results of the program do not change. */
+	if ((insn & 0xFFFFFFE0) == 0xD51B42A0 || (insn & 0xFFFFFFE0) == 0xD51B42C0 ||
+	    (insn & 0xFFFFF0FF) == 0xD503405F || (insn & 0xFFFFF0FF) == 0xD503403F) {
+		s->pc = next;
+		return A76EMU_HANDLED;
+	}
+	if ((insn & 0xFFFFFFE0) == 0xD53B42A0 || (insn & 0xFFFFFFE0) == 0xD53B42C0) {
+		wr_x(s, rd, 0, 0);
+		s->pc = next;
+		return A76EMU_HANDLED;
+	}
 	/* SB: a speculation barrier; the trap itself already serializes. */
 	if (insn == 0xD50330FF) {
 		s->pc = next;

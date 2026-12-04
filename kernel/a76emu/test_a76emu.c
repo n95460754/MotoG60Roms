@@ -84,6 +84,19 @@ static void test_loads(void)
 	CHECK(a76emu_step(&s, 0xD5382322, &MEM, 1) == A76EMU_HANDLED && s.x[2] == 0, "mrs APGAKeyHi from kernel");
 }
 
+static void test_dit_ssbs(void)
+{
+	struct a76emu_state s;
+	reset(&s); s.x[3] = 77;
+	CHECK(a76emu_step(&s, 0xD51B42A2, &MEM, 0) == A76EMU_HANDLED && s.pc == 0x4004, "msr DIT, x2");
+	CHECK(a76emu_step(&s, 0xD53B42A3, &MEM, 0) == A76EMU_HANDLED && s.x[3] == 0, "mrs x3, DIT");
+	CHECK(a76emu_step(&s, 0xD503415F, &MEM, 0) == A76EMU_HANDLED, "msr DIT, #1");
+	CHECK(a76emu_step(&s, 0xD503403F, &MEM, 0) == A76EMU_HANDLED, "msr SSBS, #0");
+	reset(&s); s.nzcv = 1u << 29;   /* XAFLAG (op1 0) must still be XAFLAG, not SSBS */
+	a76emu_step(&s, 0xD500403F, &MEM, 0);
+	CHECK(s.nzcv == ((1u << 29)), "xaflag after dit/ssbs rules %x", s.nzcv);
+}
+
 static void test_flags(void)
 {
 	struct a76emu_state s;
@@ -228,6 +241,7 @@ int main(void)
 	test_branches();
 	test_loads();
 	test_flags();
+	test_dit_ssbs();
 	test_fjcvtzs();
 	test_frint();
 	test_frint_insn();
