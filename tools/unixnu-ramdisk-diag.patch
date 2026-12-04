@@ -1,0 +1,95 @@
+diff --git a/package/UniXNUPkg/Driver/UniXNURamDiskDxe/UniXNURamDiskDxe.c b/package/UniXNUPkg/Driver/UniXNURamDiskDxe/UniXNURamDiskDxe.c
+index 9541009..99b11b6 100644
+--- a/package/UniXNUPkg/Driver/UniXNURamDiskDxe/UniXNURamDiskDxe.c
++++ b/package/UniXNUPkg/Driver/UniXNURamDiskDxe/UniXNURamDiskDxe.c
+@@ -16,6 +16,29 @@
+ #include <Protocol/DevicePath.h>
+ #include <Protocol/Decompress.h>
+ 
++//
++// hanoip bring-up diagnostics: a configuration table DarwinBoot reads to show where the initrd is and whether
++// its bytes changed after this driver started (CRC at entry vs. CRC when a chunk fails).
++//
++#define UNIXNU_RAMDISK_DIAG_MAGIC  SIGNATURE_64 ('U','X','R','D','D','I','A','G')
++typedef struct {
++  UINT64    Magic;
++  UINT64    Start;
++  UINT64    End;
++  UINT64    Copy;
++  UINT32    EntryCrc;
++  UINT32    FailChunk;
++  UINT32    FailOffset;
++  UINT32    FailLength;
++  UINT64    FailStatus;
++  UINT32    FailExpected;
++  UINT32    FailDecoded;
++} UNIXNU_RAMDISK_DIAG;
++STATIC CONST EFI_GUID  mRamDiskDiagGuid = {
++  0x5C0B6A61, 0x2F1E, 0x4F43, { 0x9C, 0x55, 0x48, 0x41, 0x4E, 0x4F, 0x49, 0x50 }
++};
++STATIC UNIXNU_RAMDISK_DIAG  mDiag = { UNIXNU_RAMDISK_DIAG_MAGIC, 0, 0, 0, 0, MAX_UINT32, 0, 0, 0, 0, 0 };
++
+ // Mu-Silicium SEC stores the incoming x0 value in this HOB as a UINT64.
+ STATIC CONST EFI_GUID mEntryArgHobGuid = {
+   0xDAEE82E6, 0x8090, 0x4E72, { 0xBF, 0xB9, 0x78, 0xC1, 0x3C, 0xD4, 0xE3, 0x59 }
+@@ -89,12 +112,19 @@ ReadPackedChunk (
+   Length = ReadUnaligned32 ((CONST UINT32 *)(mRamBase + PACKED_HEADER_SIZE + Index * 8 + 4));
+   if ((Offset < PACKED_HEADER_SIZE + mChunkCount * 8) || (Length < 8) ||
+       ((UINT64)Offset + Length > mSourceBytes)) {
++    if (mDiag.FailChunk == MAX_UINT32) {
++      mDiag.FailChunk = Index; mDiag.FailOffset = Offset; mDiag.FailLength = Length; mDiag.FailStatus = 0xBAD0FF5E7;
++    }
+     return EFI_COMPROMISED_DATA;
+   }
+   Status = mDecompress->GetInfo (mDecompress, mRamBase + Offset, Length,
+                                &DestinationBytes, &ScratchBytes);
+   Expected = (UINT32)MIN ((UINT64)PACKED_CHUNK_SIZE, mLogicalBytes - (UINT64)Index * PACKED_CHUNK_SIZE);
+   if (EFI_ERROR (Status) || (DestinationBytes != Expected)) {
++    if (mDiag.FailChunk == MAX_UINT32) {
++      mDiag.FailChunk = Index; mDiag.FailOffset = Offset; mDiag.FailLength = Length; mDiag.FailStatus = Status;
++      mDiag.FailExpected = Expected; mDiag.FailDecoded = DestinationBytes;
++    }
+     return EFI_COMPROMISED_DATA;
+   }
+   if (ScratchBytes > mScratchBytes) {
+@@ -111,6 +141,9 @@ ReadPackedChunk (
+                                   mChunkCache, DestinationBytes, mScratch, ScratchBytes);
+   if (!EFI_ERROR (Status)) {
+     mCachedChunk = Index;
++  } else if (mDiag.FailChunk == MAX_UINT32) {
++    mDiag.FailChunk = Index; mDiag.FailOffset = Offset; mDiag.FailLength = Length; mDiag.FailStatus = Status;
++    mDiag.FailExpected = Expected; mDiag.FailDecoded = DestinationBytes;
+   }
+   return Status;
+ }
+@@ -249,6 +282,22 @@ PublishInitrd (
+   mRamBase = (UINT8 *)(UINTN)Start;
+   mSourceBytes = (UINTN)(End - Start);
+   mLogicalBytes = End - Start;
++  mDiag.Start = Start;
++  mDiag.End = End;
++  gBS->CalculateCrc32 (mRamBase, mSourceBytes, &mDiag.EntryCrc);
++  gBS->InstallConfigurationTable ((EFI_GUID *)&mRamDiskDiagGuid, &mDiag);
++  //
++  // hanoip: keep a private copy above 4 GiB, away from everything the firmware and the ABL use, when that RAM is
++  // already known to the DXE core; otherwise use the bootloader's buffer in place.
++  //
++  {
++    EFI_PHYSICAL_ADDRESS  CopyAddress = 0x180000000ULL;
++    if (!EFI_ERROR (gBS->AllocatePages (AllocateAddress, EfiBootServicesData, EFI_SIZE_TO_PAGES (mSourceBytes), &CopyAddress))) {
++      CopyMem ((VOID *)(UINTN)CopyAddress, mRamBase, mSourceBytes);
++      mDiag.Copy = CopyAddress;
++      mRamBase = (UINT8 *)(UINTN)CopyAddress;
++    }
++  }
+   if ((mSourceBytes >= PACKED_HEADER_SIZE) && (CompareMem (mRamBase, "UNXNFAT1", 8) == 0)) {
+     UINT32 ChunkSize = ReadUnaligned32 ((CONST UINT32 *)(mRamBase + 16));
+     mLogicalBytes = ReadUnaligned64 ((CONST UINT64 *)(mRamBase + 8));
+@@ -291,7 +340,6 @@ PublishInitrd (
+     mLogicalBytes = Rounded;
+   }
+ 
+-  mRamBase                = (UINT8 *)(UINTN)Start;
+   mMedia.MediaId          = 1;
+   mMedia.RemovableMedia   = FALSE;
+   mMedia.MediaPresent     = TRUE;

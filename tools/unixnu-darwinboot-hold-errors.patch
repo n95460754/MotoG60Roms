@@ -1,8 +1,35 @@
 diff --git a/DarwinBootPkg/Driver/DarwinBoot.c b/DarwinBootPkg/Driver/DarwinBoot.c
-index 0d76d14..e8e7919 100644
+index 0d76d14..7f21756 100644
 --- a/DarwinBootPkg/Driver/DarwinBoot.c
 +++ b/DarwinBootPkg/Driver/DarwinBoot.c
-@@ -930,7 +930,7 @@ LocateInputs (
+@@ -492,6 +492,26 @@ RunEnd (EFI_MEMORY_DESCRIPTOR *Map, UINTN Size, UINTN Stride, UINT64 Start, UINT
+ // Large diagnostic text straight into the GOP framebuffer: the UEFI text console font is too small to
+ // photograph. 5x12 glyphs from DiagFont.h scaled 4x, white on a black box; wraps at the right edge.
+ #include "DiagFont.h"
++
++// hanoip bring-up: the source line of the failing check, and UniXNURamDiskDxe's diagnostics table.
++STATIC UINTN  mFailLine;
++#define DB_FAIL  do { mFailLine = __LINE__; goto Fail; } while (0)
++typedef struct {
++  UINT64    Magic;
++  UINT64    Start;
++  UINT64    End;
++  UINT64    Copy;
++  UINT32    EntryCrc;
++  UINT32    FailChunk;
++  UINT32    FailOffset;
++  UINT32    FailLength;
++  UINT64    FailStatus;
++  UINT32    FailExpected;
++  UINT32    FailDecoded;
++} HANOIP_RAMDISK_DIAG;
++STATIC EFI_GUID  mHanoipRamDiskDiagGuid = {
++  0x5C0B6A61, 0x2F1E, 0x4F43, { 0x9C, 0x55, 0x48, 0x41, 0x4E, 0x4F, 0x49, 0x50 }
++};
+ STATIC CONST UINT64 mDiagFont[] = GLYPH_FONT;
+ 
+ STATIC
+@@ -930,7 +950,7 @@ LocateInputs (
  STATIC
  EFI_STATUS
  EFIAPI
@@ -11,7 +38,173 @@ index 0d76d14..e8e7919 100644
    IN UNIXNU_LOADER_PROTOCOL    *This,
    IN CONST UNIXNU_LOADER_BOOT_REQUEST *Request
    )
-@@ -1450,8 +1450,34 @@ Fail:
+@@ -1047,16 +1067,16 @@ Boot (
+   Status = Fs->OpenVolume (Fs, &Root);
+   if (EFI_ERROR (Status)) { return Status; }
+   Status = ReadFile (Root, Request->KernelPath, KERNEL_LIMIT, &Image, &ImageSize);
+-  if (EFI_ERROR (Status)) { goto Fail; }
++  if (EFI_ERROR (Status)) { DB_FAIL; }
+   Status = ParseKernel (Image, ImageSize, &Kernel);
+-  if (EFI_ERROR (Status)) { goto Fail; }
++  if (EFI_ERROR (Status)) { DB_FAIL; }
+   Length = StrSize (Request->KernelPath);
+   TreePath = AllocatePool (Length + 11 * sizeof (CHAR16));
+-  if (TreePath == NULL) { Status = EFI_OUT_OF_RESOURCES; goto Fail; }
++  if (TreePath == NULL) { Status = EFI_OUT_OF_RESOURCES; DB_FAIL; }
+   CopyMem (TreePath, Request->KernelPath, Length);
+   StrCatS (TreePath, Length / sizeof (CHAR16) + 11, L".adt");
+   Status = ReadFile (Root, TreePath, SIZE_16MB, &Tree, &TreeSize);
+-  if (EFI_ERROR (Status)) { goto Fail; }
++  if (EFI_ERROR (Status)) { DB_FAIL; }
+   Offset = 0;
+   RamdiskOffset = MAX_UINTN;
+   TrustCacheOffset = MAX_UINTN;
+@@ -1070,30 +1090,30 @@ Boot (
+   OutsideOffset = MAX_UINTN;
+   OutsideCapacity = 0;
+   if (!FindOutsideTable (Tree, TreeSize, &OutsideOffset, &OutsideCapacity)) { OutsideOffset = MAX_UINTN; }
+-  if (!AdtNode (Tree, TreeSize, &Offset, 0, 3, &RamdiskOffset, &TrustCacheOffset, &AddonOffset, &PolicyOffset, &WindowSize, &KeepPacked, &ExcludedOffset, &ExcludedCapacity, &InputsOffset) || (Offset != TreeSize)) { Status = EFI_COMPROMISED_DATA; goto Fail; }
+-  if (KeepPacked && (!RamdiskPacked || (RamdiskOffset == MAX_UINTN))) { Status = EFI_COMPROMISED_DATA; goto Fail; }
++  if (!AdtNode (Tree, TreeSize, &Offset, 0, 3, &RamdiskOffset, &TrustCacheOffset, &AddonOffset, &PolicyOffset, &WindowSize, &KeepPacked, &ExcludedOffset, &ExcludedCapacity, &InputsOffset) || (Offset != TreeSize)) { Status = EFI_COMPROMISED_DATA; DB_FAIL; }
++  if (KeepPacked && (!RamdiskPacked || (RamdiskOffset == MAX_UINTN))) { Status = EFI_COMPROMISED_DATA; DB_FAIL; }
+   if (WindowSize == 0) { WindowSize = WINDOW_SIZE; }
+-  if (Kernel.Base > MAX_UINT64 - WindowSize) { Status = EFI_LOAD_ERROR; goto Fail; }
++  if (Kernel.Base > MAX_UINT64 - WindowSize) { Status = EFI_LOAD_ERROR; DB_FAIL; }
+   if (Request->Ramdisk != NULL) {
+     if ((RamdiskOffset == MAX_UINTN) || (U64 ((UINT8 *)Tree + RamdiskOffset) != 0) ||
+-        (U64 ((UINT8 *)Tree + RamdiskOffset + 8) != 0)) { Status = EFI_COMPROMISED_DATA; goto Fail; }
++        (U64 ((UINT8 *)Tree + RamdiskOffset + 8) != 0)) { Status = EFI_COMPROMISED_DATA; DB_FAIL; }
+   } else if (RamdiskOffset != MAX_UINTN) {
+     Status = EFI_UNSUPPORTED;
+-    goto Fail;
++    DB_FAIL;
+   }
+   CopyMem (TreePath, Request->KernelPath, Length);
+   StrCatS (TreePath, Length / sizeof (CHAR16) + 11, L".trustcache");
+   Status = ReadFile (Root, TreePath, SIZE_16MB, &TrustCaches, &TrustCacheSize);
+-  if (EFI_ERROR (Status) && (Status != EFI_NOT_FOUND)) { goto Fail; }
++  if (EFI_ERROR (Status) && (Status != EFI_NOT_FOUND)) { DB_FAIL; }
+   if (TrustCaches != NULL) {
+     if ((TrustCacheOffset == MAX_UINTN) || (U64 ((UINT8 *)Tree + TrustCacheOffset) != 0) ||
+         (U64 ((UINT8 *)Tree + TrustCacheOffset + 8) != 0) || !ValidTrustCaches (TrustCaches, TrustCacheSize)) {
+       Status = EFI_COMPROMISED_DATA;
+-      goto Fail;
++      DB_FAIL;
+     }
+   } else if (TrustCacheOffset != MAX_UINTN) {
+     Status = EFI_COMPROMISED_DATA;
+-    goto Fail;
++    DB_FAIL;
+   }
+   //
+   // The GPU addon (kernel.macho.gpuaddon, scripts/make-gpu-addon.py): files the kernel writes into the Data volume before its addon
+@@ -1102,23 +1122,23 @@ Boot (
+   CopyMem (TreePath, Request->KernelPath, Length);
+   StrCatS (TreePath, Length / sizeof (CHAR16) + 11, L".gpuaddon");
+   Status = ReadFile (Root, TreePath, SIZE_64MB, &Addon, &AddonSize);
+-  if (EFI_ERROR (Status) && (Status != EFI_NOT_FOUND)) { goto Fail; }
++  if (EFI_ERROR (Status) && (Status != EFI_NOT_FOUND)) { DB_FAIL; }
+   if (Addon != NULL) {
+     if ((AddonOffset == MAX_UINTN) || (U64 ((UINT8 *)Tree + AddonOffset) != 0) || (U64 ((UINT8 *)Tree + AddonOffset + 8) != 0) ||
+         (AddonSize < 24) || (CompareMem (Addon, "NGPUADD2", 8) != 0) || (U64 ((UINT8 *)Addon + 16) != AddonSize)) {
+       Status = EFI_COMPROMISED_DATA;
+-      goto Fail;
++      DB_FAIL;
+     }
+   } else if (AddonOffset != MAX_UINTN) {
+     Status = EFI_COMPROMISED_DATA;
+-    goto Fail;
++    DB_FAIL;
+   }
+   // Root hash tables live outside the kernel's coalesced constant segments.
+   // The kernel authenticates each envelope against its compiled owner anchor.
+   CopyMem (TreePath, Request->KernelPath, Length);
+   StrCatS (TreePath, Length / sizeof (CHAR16) + 11, L".vroot");
+   Status = ReadFile (Root, TreePath, SIZE_128MB, &Policies, &PolicySize);
+-  if (EFI_ERROR (Status) && (Status != EFI_NOT_FOUND)) { goto Fail; }
++  if (EFI_ERROR (Status) && (Status != EFI_NOT_FOUND)) { DB_FAIL; }
+   if (Policies != NULL) {
+     if ((PolicyOffset == MAX_UINTN) || (U64 ((UINT8 *)Tree + PolicyOffset) != 0) ||
+         (U64 ((UINT8 *)Tree + PolicyOffset + 8) != 0) || (PolicySize < 32) ||
+@@ -1126,14 +1146,14 @@ Boot (
+         (U64 ((UINT8 *)Policies + 16) == 0) || (U64 ((UINT8 *)Policies + 16) > 16) ||
+         (U64 ((UINT8 *)Policies + 24) != PolicySize)) {
+       Status = EFI_COMPROMISED_DATA;
+-      goto Fail;
++      DB_FAIL;
+     }
+   } else if (PolicyOffset != MAX_UINTN) {
+     Status = EFI_COMPROMISED_DATA;
+-    goto Fail;
++    DB_FAIL;
+   }
+   Status = ReadBootVideo (Video);
+-  if (EFI_ERROR (Status)) { goto Fail; }
++  if (EFI_ERROR (Status)) { DB_FAIL; }
+   RamdiskBytes = ALIGN_VALUE (KeepPacked ? Request->RamdiskSize : RamdiskExpandedSize, EFI_PAGE_SIZE);
+   if (ExcludedOffset == MAX_UINTN) {
+     Status = AllocateWindow (&Kernel, WindowSize, &Address);
+@@ -1189,7 +1209,7 @@ Boot (
+     }
+     Allocated = HeadSize;
+   }
+-  if (EFI_ERROR (Status)) { goto Fail; }
++  if (EFI_ERROR (Status)) { DB_FAIL; }
+   PlaceImage (Address, &Kernel, TreeSize, RamdiskBytes, TrustCacheSize, AddonSize, PolicySize, &Layout);
+   ArgsAddress = Layout.Args;
+   TreeAddress = Layout.Tree;
+@@ -1201,7 +1221,7 @@ Boot (
+   if (Used > WindowSize - BLOCK_SIZE) {
+     Print (L"DARWINBOOT: used %lu window %lu kernel %lu ramdisk %lu\n", (UINT64)Used, (UINT64)WindowSize, (UINT64)(Kernel.End - Kernel.Base), (UINT64)RamdiskBytes);
+     Status = EFI_BAD_BUFFER_SIZE;
+-    goto Fail;
++    DB_FAIL;
+   }
+   ZeroMem ((VOID *)(UINTN)Address, (UINTN)Used);
+   for (Index = 0; Index < Kernel.Count; Index++) {
+@@ -1251,12 +1271,12 @@ Boot (
+   Root->Close (Root); Root = NULL;
+   // Every file is read; the block device is asked once more, and only for a tree that wants the record.
+   Status = GetMap (&Map, &Capacity, &MapSize, &Key, &Stride);
+-  if (EFI_ERROR (Status)) { goto Fail; }
++  if (EFI_ERROR (Status)) { DB_FAIL; }
+   FirmwareFdt = ((InputsOffset != MAX_UINTN) || (OutsideOffset != MAX_UINTN)) ? LocateFirmwareFdt (Map, MapSize, Stride) : 0;
+   if ((InputsOffset != MAX_UINTN) || (OutsideOffset != MAX_UINTN)) {
+     LocateInputs (Request, Map, MapSize, Stride, FirmwareFdt, Inputs);
+     Status = GetMap (&Map, &Capacity, &MapSize, &Key, &Stride);
+-    if (EFI_ERROR (Status)) { goto Fail; }
++    if (EFI_ERROR (Status)) { DB_FAIL; }
+   }
+   Print (L"DARWINBOOT: ARM64 va=0x%lx pa=0x%lx args=0x%lx entry=0x%lx owned=0x%lx\n",
+          Kernel.Base, Address, ArgsAddress, Address + Kernel.Entry - Kernel.Base, (UINT64)WindowSize);
+@@ -1332,7 +1352,7 @@ Boot (
+     Excluded = (UINT8 *)(UINTN)(TreeAddress + ExcludedOffset);
+     if (!DescribeWindow (Map, MapSize, Stride, Address, WindowSize, HeadSize, Excluded, ExcludedCapacity, Args, &ExcludedCount)) {
+       Status = EFI_LOAD_ERROR;
+-      goto Fail;
++      DB_FAIL;
+     }
+     Print (L"DARWINBOOT: window head=0x%lx usable=0x%lx excluded ranges=%lu of %lu\n",
+            HeadSize, Args->MemorySizeActual, (UINT64)ExcludedCount, (UINT64)ExcludedCapacity);
+@@ -1378,7 +1398,7 @@ Boot (
+     MapSize = Capacity;
+     Status = gBS->GetMemoryMap (&MapSize, Map, &Key, &Stride, &Version);
+     if (EFI_ERROR (Status)) {
+-      if (Attempt == 0) { goto Fail; }
++      if (Attempt == 0) { DB_FAIL; }
+       CpuDeadLoop ();
+     }
+     // No boot service runs between this map and ExitBootServices, so the records and the tables describe the
+@@ -1412,7 +1432,7 @@ Boot (
+     }
+     if ((Excluded != NULL) &&
+         !DescribeWindow (Map, MapSize, Stride, Address, WindowSize, HeadSize, Excluded, ExcludedCapacity, Args, &ExcludedCount)) {
+-      if (Attempt == 0) { Status = EFI_LOAD_ERROR; goto Fail; }
++      if (Attempt == 0) { Status = EFI_LOAD_ERROR; DB_FAIL; }
+       CpuDeadLoop ();
+     }
+     Status = gBS->ExitBootServices (mImage, Key);
+@@ -1450,8 +1470,60 @@ Fail:
    return Status;
  }
  
@@ -36,8 +229,34 @@ index 0d76d14..e8e7919 100644
 +  Status = BootInner (This, Request);
 +  if (EFI_ERROR (Status)) {
 +    Print (L"DARWINBOOT: failed: %r\n", Status);
-+    UnicodeSPrint (Reason, sizeof (Reason), L"DARWINBOOT FAILED: %r", Status);
++    HANOIP_RAMDISK_DIAG  *Diag;
++    UINT32               CrcOrig;
++    UINT32               CrcCopy;
++    CHAR16               Line[96];
++    UnicodeSPrint (Reason, sizeof (Reason), L"FAILED: %r LINE %u", Status, (UINT32)mFailLine);
 +    DiagDraw (Reason, 9);
++    if (EFI_ERROR (EfiGetSystemConfigurationTable (&mHanoipRamDiskDiagGuid, (VOID **)&Diag)) || (Diag == NULL)) {
++      DiagDraw (L"RD: NO DIAG TABLE", 11);
++    } else {
++      CrcOrig = 0;
++      CrcCopy = 0;
++      if (Diag->End > Diag->Start) {
++        gBS->CalculateCrc32 ((VOID *)(UINTN)Diag->Start, (UINTN)(Diag->End - Diag->Start), &CrcOrig);
++        if (Diag->Copy != 0) {
++          gBS->CalculateCrc32 ((VOID *)(UINTN)Diag->Copy, (UINTN)(Diag->End - Diag->Start), &CrcCopy);
++        }
++      }
++      UnicodeSPrint (Line, sizeof (Line), L"RD %lX-%lX", Diag->Start, Diag->End);
++      DiagDraw (Line, 11);
++      UnicodeSPrint (Line, sizeof (Line), L"CRC IN %08X NOW %08X", Diag->EntryCrc, CrcOrig);
++      DiagDraw (Line, 12);
++      UnicodeSPrint (Line, sizeof (Line), L"COPY %lX CRC %08X", Diag->Copy, CrcCopy);
++      DiagDraw (Line, 13);
++      UnicodeSPrint (Line, sizeof (Line), L"CH %X OFF %X LEN %X", Diag->FailChunk, Diag->FailOffset, Diag->FailLength);
++      DiagDraw (Line, 14);
++      UnicodeSPrint (Line, sizeof (Line), L"ST %lX EXP %X GOT %X", Diag->FailStatus, Diag->FailExpected, Diag->FailDecoded);
++      DiagDraw (Line, 15);
++    }
 +    gBS->Stall (30 * 1000 * 1000);
 +  }
 +  return Status;
