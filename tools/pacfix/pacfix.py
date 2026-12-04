@@ -38,6 +38,10 @@ Usage
     pacfix.py rewrite FILE -o OUT --raw 0x1000:0x4000   # patch a raw byte range (e.g. a dyld cache
                                                         # __text range you got from `ipsw dyld macho`)
 
+Trampolines: what has no 1:1 ARMv8.2 form (LDAPUR/STLUR with an offset, LDRAA with a far offset) becomes
+a branch to a small stub placed in zero padding of the executable segments (or in a section named
+__pacfix_cave), which does the same work and branches back. Only what fits nowhere is left for a76emu.
+
 Mach-O support: thin 64-bit, FAT, MH_FILESET kernelcaches (every LC_FILESET_ENTRY is followed).
 Only sections flagged as containing instructions are touched, so __cstring/__const bytes that happen
 to look like an instruction are never modified.
@@ -51,6 +55,8 @@ import sys
 from collections import Counter
 
 NOP = 0xD503201F
+DMB_ISH = 0xD5033BBF
+DMB_ISHLD = 0xD50339BF
 RET = 0xD65F03C0
 ISB = 0xD5033FDF
 
@@ -159,8 +165,10 @@ S_ATTR_SOME_INSTRUCTIONS = 0x00000400
 CPU_TYPE_ARM64 = 0x0100000C
 
 
-def code_ranges(data, base=0, seen=None):
-    """Yield (file_offset, size, name) for every instruction section in the Mach-O at `base`."""
+def walk(data, base=0, absolute=False, seen=None):
+    """Yield ('sect', fileoff, size, name, vmaddr, flags) and ('seg', fileoff, filesize, vmaddr, initprot, name)
+    for the Mach-O at `base`. `absolute`: section/segment offsets count from the start of the file (fileset
+    entries) instead of from `base` (FAT slices)."""
     seen = set() if seen is None else seen
     if base in seen:
         return
@@ -174,36 +182,94 @@ def code_ranges(data, base=0, seen=None):
             else:
                 cputype, _, offset, _, _, _ = struct.unpack_from('>iiQQII', data, base + 8 + i * 32)
             if cputype & 0xFFFFFFFF == CPU_TYPE_ARM64:
-                yield from code_ranges(data, base + offset, seen)
+                yield from walk(data, base + offset, False, seen)
         return
     magic, cputype, _, filetype, ncmds, _, _, _ = struct.unpack_from('<IiiIIIII', data, base)
     if magic != MH_MAGIC_64:
         raise ValueError(f'not a 64-bit Mach-O at 0x{base:x}')
     if cputype & 0xFFFFFFFF != CPU_TYPE_ARM64:
         return
+    rel = 0 if absolute else base
     cursor = base + 32
     for _ in range(ncmds):
         cmd, cmdsize = struct.unpack_from('<II', data, cursor)
         if cmd == LC_SEGMENT_64:
             segname = data[cursor + 8:cursor + 24].rstrip(b'\0').decode(errors='replace')
-            nsects = struct.unpack_from('<I', data, cursor + 64)[0]
-            for s in range(nsects):
-                sect = cursor + 72 + s * 80
+            vmaddr, _, fileoff, filesize, _, initprot, nsects, _ = struct.unpack_from('<QQQQiiII', data, cursor + 24)
+            if filesize:
+                yield 'seg', rel + fileoff, filesize, vmaddr, initprot, segname
+            for i in range(nsects):
+                sect = cursor + 72 + i * 80
                 sectname = data[sect:sect + 16].rstrip(b'\0').decode(errors='replace')
-                _, size, offset, _, _, _, flags = struct.unpack_from('<QQIIIII', data, sect + 32)
-                if flags & (S_ATTR_PURE_INSTRUCTIONS | S_ATTR_SOME_INSTRUCTIONS) and size and offset:
-                    # In a fileset, section offsets are relative to the whole file, not the entry.
-                    start = offset if filetype == 0xC or base == 0 else base + offset
-                    yield start, size, f'{segname},{sectname}'
+                addr, size, offset, _, _, _, flags = struct.unpack_from('<QQIIIII', data, sect + 32)
+                if size and offset:
+                    yield 'sect', rel + offset, size, f'{segname},{sectname}', addr, flags
         elif cmd == LC_FILESET_ENTRY:
+            # Entries of an MH_FILESET (kernelcache): their offsets are relative to the whole file.
             _, fileoff = struct.unpack_from('<QQ', data, cursor + 8)
-            yield from code_ranges(data, fileoff, seen)
+            yield from walk(data, fileoff, True, seen)
         cursor += cmdsize
 
 
+def code_ranges(data, skipped=None):
+    """(file_offset, size, name, vmaddr) for every instruction section, each once.
+
+    A section flagged as code that overlaps sections NOT flagged as code is an umbrella, not code: the
+    kernelcache's __PRELINK_TEXT,__text spans the prelinked kexts' headers, strings and constants. Bytes
+    there that happen to look like PAC instructions must not be rewritten, so umbrellas are skipped
+    (their names go to `skipped`)."""
+    sects = [i for i in walk(data) if i[0] == 'sect']
+    is_code = [bool(i[5] & (S_ATTR_PURE_INSTRUCTIONS | S_ATTR_SOME_INSTRUCTIONS)) for i in sects]
+    others = sorted((i[1], i[1] + i[2]) for i, c in zip(sects, is_code) if not c)
+    out = {}
+    for item, c in zip(sects, is_code):
+        if not c:
+            continue
+        a, b = item[1], item[1] + item[2]
+        if any(x < b and a < y for x, y in others):
+            if skipped is not None:
+                skipped.append(f'{item[3]} @0x{a:x} +0x{item[2]:x}')
+            continue
+        out.setdefault(a, item[1:5])
+    return sorted(out.values())
+
+
+CAVE_SECTION = '__pacfix_cave'
+
+
+def find_caves(data):
+    """Free, zero-filled room for stubs: the padding of executable segments that no section covers, plus
+    sections named __pacfix_cave. Returns [(fileoff, size, vmaddr)], 4-byte aligned."""
+    items = list(walk(data))
+    sections = sorted({(i[1], i[1] + i[2]) for i in items if i[0] == 'sect' and not i[3].endswith(CAVE_SECTION)})
+    caves = set()
+    for i in items:
+        if i[0] == 'sect' and i[3].endswith(CAVE_SECTION):
+            caves.add((i[1], i[1] + i[2], i[4] - i[1]))
+        elif i[0] == 'seg' and i[4] & 4:                              # VM_PROT_EXECUTE
+            start, end, delta = i[1], i[1] + i[2], i[3] - i[1]
+            cursor = start
+            for a, b in sections:
+                if b <= cursor or a >= end:
+                    continue
+                if a > cursor:
+                    caves.add((cursor, a, delta))
+                cursor = max(cursor, b)
+            if cursor < end:
+                caves.add((cursor, end, delta))
+    out = []
+    for a, b, delta in sorted(caves):
+        a = (a + 3) & ~3
+        b = min(b, len(data)) & ~3
+        if b - a >= 16 and not any(data[a:b]):
+            out.append([a, b - a, a + delta])
+    return out
+
+
 def patch(data, ranges, kernel=False, apply=True):
-    stats, todo = Counter(), Counter()
-    for start, size, _ in ranges:
+    """1:1 pass. Returns (stats, todo, far) where far lists (fileoff, vmaddr, insn, kind) left in place."""
+    stats, todo, far = Counter(), Counter(), []
+    for start, size, _, vmaddr in ranges:
         end = min(start + size, len(data)) & ~3
         for off in range(start & ~3, end, 4):
             insn = struct.unpack_from('<I', data, off)[0]
@@ -212,25 +278,115 @@ def patch(data, ranges, kernel=False, apply=True):
                 continue
             if new is None:
                 todo[kind] += 1
+                far.append((off, vmaddr + (off - start), insn, kind))
             else:
                 stats[kind] += 1
                 if apply:
                     struct.pack_into('<I', data, off, new)
-    return stats, todo
+    return stats, todo, far
+
+
+# ------------------------------------------------------------------------------------------------
+# Trampolines: an instruction with no 1:1 ARMv8.2 equivalent becomes "B stub"; the stub does the same
+# work with ARMv8.2 instructions and branches back. LDAPUR/STLUR stubs use no scratch register at all;
+# the far-LDRAA stubs use only the destination (or, with writeback, the base) register.
+# ------------------------------------------------------------------------------------------------
+
+def enc_b(src, dst):
+    delta = (dst - src) >> 2
+    if not -(1 << 25) <= delta < (1 << 25) or (dst - src) & 3:
+        return None
+    return 0x14000000 | (delta & 0x3FFFFFF)
+
+
+def enc_addsub(rd, rn, imm):
+    """ADD/SUB (immediate), 64-bit; register 31 = SP. None if imm cannot be encoded."""
+    op = 0x91000000 if imm >= 0 else 0xD1000000
+    imm = abs(imm)
+    if imm < 4096:
+        return op | imm << 10 | rn << 5 | rd
+    if imm % 4096 == 0 and imm // 4096 < 4096:
+        return op | 1 << 22 | (imm // 4096) << 10 | rn << 5 | rd
+    return None
+
+
+def stub_for(insn):
+    """ARMv8.2 instructions doing what `insn` does (without the final branch back), or None."""
+    rn, rt = (insn >> 5) & 31, insn & 31
+    if insn & 0x3F200C00 == 0x19000000:                              # LDAPUR*/STLUR* (FEAT_LRCPC2)
+        # LDUR/STUR share every field with LDAPUR/STLUR (size, opc, imm9, Rn, Rt); only bits 29:24 differ.
+        # A barrier restores the ordering: acquire = load then DMB ISHLD; release = DMB ISH, store,
+        # DMB ISH (also orders it before a later LDAR, as STLUR does). No register is used as scratch,
+        # so SP, XZR and Rn == Rt need no special case.
+        size, opc = insn >> 30, (insn >> 22) & 3
+        if (opc == 2 and size == 3) or (opc == 3 and size >= 2):
+            return None                                              # unallocated in LDAPUR's space
+        plain = (insn & ~0x3F000000) | 0x38000000                    # STUR/LDUR/LDURS*
+        if opc == 0:
+            return [DMB_ISH, plain, DMB_ISH]
+        return [plain, DMB_ISHLD]
+    if insn & 0xFF200400 == 0xF8200400:                              # LDRAA/LDRAB, far offset
+        s, imm9, wb = (insn >> 22) & 1, (insn >> 12) & 0x1FF, (insn >> 11) & 1
+        offset = _sext(s << 9 | imm9, 10) * 8
+        if wb:
+            if rn == rt and rn != 31:
+                return None
+            return [enc_addsub(rn, rn, offset), 0xF9400000 | rn << 5 | rt]          # ADD Xn; LDR Xt,[Xn]
+        if rt == 31:
+            return None
+        return [enc_addsub(rt, rn, offset), 0xF9400000 | rt << 5 | rt]              # ADD Xt; LDR Xt,[Xt]
+    return None
+
+
+def place_trampolines(data, far, caves, apply=True):
+    """Returns (placed Counter, still Counter, bytes used)."""
+    placed, still, used = Counter(), Counter(), 0
+    caves = sorted(caves, key=lambda c: c[2])
+    for off, vm, insn, kind in far:
+        words = stub_for(insn)
+        if words is None or None in words:
+            still[kind] += 1
+            continue
+        need = 4 * (len(words) + 1)
+        best = None
+        for cave in caves:
+            if cave[1] >= need and enc_b(vm, cave[2]) is not None and enc_b(cave[2] + need - 4, vm + 4) is not None:
+                if best is None or abs(cave[2] - vm) < abs(best[2] - vm):
+                    best = cave
+        if best is None:
+            still[kind] += 1
+            continue
+        stub_off, stub_vm = best[0], best[2]
+        words = words + [enc_b(stub_vm + 4 * len(words), vm + 4)]
+        if apply:
+            for i, w in enumerate(words):
+                struct.pack_into('<I', data, stub_off + 4 * i, w)
+            struct.pack_into('<I', data, off, enc_b(vm, stub_vm))
+        best[0] += need
+        best[1] -= need
+        best[2] += need
+        used += need
+        placed[kind] += 1
+    return placed, still, used
 
 
 def parse_raw(specs):
     out = []
     for spec in specs:
         start, size = spec.split(':')
-        out.append((int(start, 0), int(size, 0), 'raw'))
+        out.append((int(start, 0), int(size, 0), 'raw', int(start, 0)))
     return out
 
 
-def report(name, stats, todo):
+def _line(label, counter):
+    return f'  {label:<16}{sum(counter.values()):>9}  ' + ', '.join(f'{k}={v}' for k, v in sorted(counter.items()))
+
+
+def report(name, stats, placed, still, used, cave_bytes):
     print(f'{name}:')
-    print(f'  rewritten 1:1   {sum(stats.values()):>9}  ' + ', '.join(f'{k}={v}' for k, v in sorted(stats.items())))
-    print(f'  left for trap   {sum(todo.values()):>9}  ' + ', '.join(f'{k}={v}' for k, v in sorted(todo.items())))
+    print(_line('rewritten 1:1', stats))
+    print(_line('trampolines', placed) + (f'  ({used} of {cave_bytes} cave bytes)' if placed else ''))
+    print(_line('left for trap', still))
 
 
 def main(argv=None):
@@ -251,9 +407,16 @@ def main(argv=None):
     for name in files:
         with open(name, 'rb') as f:
             data = bytearray(f.read())
-        ranges = parse_raw(args.raw) if args.raw else list(code_ranges(data))
-        stats, todo = patch(data, ranges, args.kernel, apply=args.cmd == 'rewrite')
-        report(name, stats, todo)
+        apply = args.cmd == 'rewrite'
+        skipped = []
+        ranges = parse_raw(args.raw) if args.raw else code_ranges(data, skipped)
+        for name_ in skipped:
+            print(f'  skipped umbrella section (overlaps data): {name_}')
+        stats, todo, far = patch(data, ranges, args.kernel, apply)
+        caves = [] if args.raw else find_caves(data)
+        cave_bytes = sum(c[1] for c in caves)
+        placed, still, used = place_trampolines(data, far, caves, apply)
+        report(name, stats, placed, still, used, cave_bytes)
         if args.cmd == 'rewrite':
             with open(args.output, 'wb') as f:
                 f.write(data)

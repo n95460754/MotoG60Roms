@@ -5,6 +5,7 @@
     python3 -m unittest tools/pacfix/test_pacfix.py
 """
 import os
+import re
 import shutil
 import struct
 import subprocess
@@ -137,6 +138,90 @@ class MachO(unittest.TestCase):
             with open(out, 'rb') as f:
                 data = f.read()
             self.assertIn(struct.pack('<I', 0xD65F0FFF), data, '__cstring bytes were modified')
+
+
+def tiny_macho(sections, blob):
+    """A minimal arm64 MH_EXECUTE with one segment; sections = [(name, offset, size, flags)]."""
+    nsect = len(sections)
+    seg = struct.pack('<II16sQQQQiiII', 0x19, 72 + 80 * nsect, b'__TEXT', 0, len(blob), 0, len(blob), 5, 5, nsect, 0)
+    for name, off, size, flags in sections:
+        seg += struct.pack('<16s16sQQIIIIIIII', name.encode(), b'__TEXT', off, size, off, 2, 0, 0, flags, 0, 0, 0)
+    header = struct.pack('<IiiIIIII', 0xFEEDFACF, 0x0100000C, 2, 2, 1, len(seg), 0, 0)
+    out = bytearray(blob)
+    out[:len(header) + len(seg)] = header + seg
+    return out
+
+
+class Umbrella(unittest.TestCase):
+    def test_code_section_spanning_data_is_skipped(self):
+        retab = struct.pack('<I', 0xD65F0FFF)
+        blob = bytearray(0x800)              # header + load commands take the first 0x158 bytes
+        blob[0x400:0x404] = retab            # real code
+        blob[0x600:0x604] = retab            # same bytes inside a string table
+        data = tiny_macho([('__text', 0x400, 0x100, pacfix.S_ATTR_PURE_INSTRUCTIONS),
+                           ('__umbrella', 0x600, 0x200, pacfix.S_ATTR_PURE_INSTRUCTIONS),
+                           ('__cstring', 0x600, 0x100, 2)], blob)
+        skipped = []
+        ranges = pacfix.code_ranges(data, skipped)
+        self.assertEqual([r[0] for r in ranges], [0x400])
+        self.assertEqual(len(skipped), 1)
+        stats, _, _ = pacfix.patch(data, ranges)
+        self.assertEqual(stats['retaa/retab'], 1)
+        self.assertEqual(data[0x600:0x604], retab)
+
+
+TRAMPOLINE_ASM = r'''
+    .section __TEXT,__text,regular,pure_instructions
+    .globl _g
+_g:
+    ldapur x1, [x2, #-8]
+    stlur w3, [x4, #255]
+    ldapursb x5, [x6, #3]
+    ldraa x7, [x8, #-4096]
+    ldrab x9, [x10, #-512]!
+    stlur x11, [sp, #8]
+    ldapur wzr, [x12, #104]
+    ret
+    .section __TEXT,__pacfix_cave
+    .space 256
+'''
+
+
+@unittest.skipUnless(shutil.which('llvm-mc') and shutil.which('llvm-objdump'), 'needs llvm-mc and llvm-objdump')
+class Trampolines(unittest.TestCase):
+    def test_stubs(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            src, obj, out = (os.path.join(tmp, n) for n in ('t.s', 't.o', 'fixed.o'))
+            with open(src, 'w') as f:
+                f.write(TRAMPOLINE_ASM)
+            subprocess.run(['llvm-mc', '-triple=arm64e-apple-macos', '-mattr=+v8.5a,+pauth,+rcpc-immo',
+                            '-filetype=obj', src, '-o', obj], check=True)
+            pacfix.main(['rewrite', obj, '-o', out])
+            dis = subprocess.run(['llvm-objdump', '-d', '--no-show-raw-insn', '--mattr=+v8.5a,+rcpc', out,
+                                  '--section=__text', '--section=__pacfix_cave'],
+                                 check=True, capture_output=True, text=True).stdout
+        lines = [l.split(':', 1)[1].split(';')[0].strip() for l in dis.splitlines() if re.match(r'\s+[0-9a-f]+:', l)]
+        text = '\n'.join(lines)
+        for gone in ('ldapur', 'stlur\tw3', 'ldapursb', 'ldraa', 'ldrab'):
+            self.assertNotIn(gone, text)
+        self.assertNotIn('stlur', text)
+        expected = [
+            ['ldur\tx1, [x2, #-0x8]', 'dmb\tishld'],
+            ['dmb\tish', 'stur\tw3, [x4, #0xff]', 'dmb\tish'],
+            ['ldursb\tx5, [x6, #0x3]', 'dmb\tishld'],
+            ['dmb\tish', 'stur\tx11, [sp, #0x8]', 'dmb\tish'],
+            ['ldur\twzr, [x12, #0x68]', 'dmb\tishld'],
+            ['sub\tx7, x8, #0x1, lsl #12', 'ldr\tx7, [x7]'],
+            ['sub\tx10, x10, #0x200', 'ldr\tx9, [x10]'],
+        ]
+        for seq in expected:
+            hits = [i for i in range(len(lines)) if lines[i:i + len(seq)] == seq]
+            self.assertEqual(len(hits), 1, seq)
+            i = hits[0]
+            self.assertTrue(lines[i + len(seq)].startswith('b\t'), lines[i + len(seq)])
+        # Every original slot now branches into the cave, and every stub branches back to the next slot.
+        self.assertEqual(sum(1 for l in lines[:8] if l.startswith('b\t')), 7)
+        self.assertEqual(lines[7], 'ret')
 
 
 if __name__ == '__main__':

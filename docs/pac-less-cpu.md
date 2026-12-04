@@ -66,18 +66,30 @@ Build XNU (macOS-ForSheng's tree) **without PAC**: no `HAS_APPLE_PAC`, `-mbranch
 
 `kernelcache.release.mac17j` from Apple's `UniversalMac_27.3_26C5035r_Restore.ipsw` (the kernelcache UniXNU's
 `macos-27.3-26C5035r` profile pins; SHA-256 `d1003b51…db9fe9`, matching the pin), decompressed: 124.5 MB,
-arm64e `MH_FILESET`, 741 code sections, 74.6 MB of instructions. `pacfix.py scan --kernel` (17 s):
+arm64e `MH_FILESET` with 370 entries. `pacfix.py rewrite --kernel` (18 s):
 
 | | count | detail |
 |---|---|---|
-| **rewritten 1:1** | **662,482** | `pac/aut` 261,551 · `blra` 211,766 · `retab` 104,772 · `bra` 42,110 · `xpac` 41,395 · `ldra` 780 · `pacga` 48 · key sysregs 16 · `stlur #0` 11 · `sb` 2 · `blraz` 26 · `braz` 5 |
-| **left for traps** | **3,889** (0.6%) | `rcpc2` 3,221 (LDAPUR/STLUR with an offset) · `ldra-far` 666 · `fjcvtzs` 1 · `flagm` 1 |
+| **rewritten 1:1** | **783,991** | `pac/aut` 308,872 · `blra` 252,650 · `retab` 116,552 · `xpac` 53,462 · `bra` 52,362 · `pacga` 48 · key sysregs 16 · `blraz` 23 · `braz` 3 · `sb` 2 · `stlur #0` 1 |
+| **trampolines** | **784** | LDAPUR/STLUR with an offset (FEAT_LRCPC2), 9,928 bytes of the 57,512 bytes of zero padding in the executable segments |
+| **left for traps** | **0** | |
 
-So 99.4% of the kernel's problem instructions are fixed ahead of time. The remaining 3,889 must **not** be left
-to traps inside the kernel (some run with interrupts masked or before the trap handler exists). Next
-`pacfix` feature: **trampolines**. Each one becomes a branch to a stub in a new code section, for example
-`LDAPUR Xt, [Xn, #imm]` -> `add Xt, Xn, #imm; ldapr Xt, [Xt]; b back` (the destination register is free to use
-as scratch for loads). Stores and SP-relative forms need a stub that saves a scratch register.
+Checks on the output: a second scan finds nothing; all 787,257 changed words lie in code sections or padding;
+all 784 trampolines branch to their stub and return to the next instruction.
+
+Two lessons, both now handled by `pacfix` and covered by tests:
+
+* **Fileset offsets.** Inside an `MH_FILESET`, the entries' section offsets count from the start of the file.
+  (A first version added the entry's base and read the wrong bytes.)
+* **Umbrella sections.** The kernel entry's `__PRELINK_TEXT,__text` (14 MB) is flagged as code but spans 814 data
+  sections of the prelinked kexts: strings, constants, `0xFF` padding. Bytes there can look like PAC or LDAPUR
+  instructions (`_KERN_MEMORY_SKYWALK` decodes as `ldapurh wzr, …`), so any code section that overlaps data
+  sections is skipped. Without this rule `pacfix` would have corrupted kernel data.
+
+**Trampolines.** LDAPUR/STLUR have exactly the same fields as LDUR/STUR, so the stub is the plain access plus a
+barrier, with no scratch register: acquire load = `LDUR …; DMB ISHLD`, release store =
+`DMB ISH; STUR …; DMB ISH` (at least as strongly ordered as the original). The kernel uses `ldapur wzr, [xN, #off]`
+(an acquire load whose value is discarded) 522 times as an ordering point, which is why a no-scratch form matters.
 
 UniXNU confirms the territory: its macOS profile is an "arm64e profile" that *requires* hardware PAC
 (docs/porting/arm64e.md there), and PAC-less devices are only supported on arm64 iOS/iPadOS (<= 18). Running
