@@ -89,3 +89,15 @@ was needed so far to build it on Linux (each change is in this repository):
    follows the profile (arm64e, iOS-platform `ios_version` 27.0) instead of a fixed `arm64-apple-ios17.0`.
 5. Milestone 1 leaves out RamBlock (a RAM-disk root without source storage needs the NativeAES prelinked
    crypto closure: milestone 2).
+
+### Milestone: the hanoip macOS kernelcache builds on Linux (Dec 2026)
+
+`unixnu build kernel -D unixnu-hanoip` (UniXNU Linux toolchain + the changes above) produces
+`kernel.macho`: 142,196,736 bytes, arm64e `MH_FILESET` (XNU 12377 built for the macOS 27.3 profile, prelinked
+with Apple's macOS 27.3 kexts of the profile's closure). Then `pacfix rewrite --kernel`: 325,260 instructions
+rewritten 1:1 (incl. 14 PAC key sysreg writes of UniXNU's native-pac-keys and 21 DIT/SSBS), 3 LDAPUR/STLUR
+trampolines, 0 left for traps; a rescan of the output finds nothing. Not run on the phone yet.
+Kernel images contain Apple code and are never committed.
+
+Additional build changes for this milestone: sheng's 12377 bring-up prefix (unixnu-hanoip/patches/xnu-12377),
+`[kernel] arm_arch = "8.2"`, board stubs (unixnu-hanoip/package/HanoipStubs.c), libcc_kext for the kernel triple.

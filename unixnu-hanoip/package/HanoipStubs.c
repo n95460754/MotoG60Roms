@@ -21,3 +21,23 @@ native_exit_trace(int pid, const char *name, int status)
 	(void)name;
 	(void)status;
 }
+
+/*
+ * Hooks of sheng's 12377 bring-up patches (patches/xnu-12377), weak imports there. The Linux ld64 build still
+ * needs a definition; these are the "absent" behaviour: no source storage, no boot log.
+ */
+void native_source_storage_start(void);
+void
+native_source_storage_start(void)
+{
+}
+
+void boot_log_checkpoint(const char *name);
+void
+boot_log_checkpoint(const char *name)
+{
+	(void)name;
+}
+
+/* bsd_init waits (log=1) until the board's boot log has written a round; 1 = nothing to wait for. */
+volatile unsigned int boot_log_rounds = 1;
