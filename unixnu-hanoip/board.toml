@@ -25,7 +25,7 @@ arm_arch = "8.2"
 # As sheng's macOS override: the arch and OS configuration; the SoC package (../unixnu-sm7150) adds the
 # secondary-CPU patch to the patch series.
 config_fragments = ["arch:configs/common.config", "os:configs/macos.config"]
-patch_series = ["arch:patches/xnu/series", "soc:patches/xnu-12377/series", "os:patches/xnu/series", "device:patches/xnu/series"]
+patch_series = ["arch:patches/xnu/series", "soc:patches/xnu-12377/series", "os:patches/xnu/series", "device:patches/xnu-12377/series"]
 archives = [
   "build-corecrypto-14.py",
   "build-corecrypto-14.py --namespace",

@@ -1,2 +1,1 @@
-# Board patch paths, one per line in application order.
-non-apple-clang-ptrauth-auth-null.patch
+# hanoip uses patches/xnu-12377/series (the macOS 27.3 profile runs xnu-12377).
