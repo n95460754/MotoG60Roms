@@ -62,6 +62,27 @@ arithmetic on ~1.5 million inputs: `make -C kernel/a76emu test`. Hook-up: `kerne
 Build XNU (macOS-ForSheng's tree) **without PAC**: no `HAS_APPLE_PAC`, `-mbranch-protection=none`, and accept
 `arm64e` user processes in `grade_binary()`. The Apple kexts that are linked in prebuilt go through `pacfix`.
 
+## Measured: the real macOS kernelcache (Dec 2026)
+
+`kernelcache.release.mac17j` from Apple's `UniversalMac_27.3_26C5035r_Restore.ipsw` (the kernelcache UniXNU's
+`macos-27.3-26C5035r` profile pins; SHA-256 `d1003b51…db9fe9`, matching the pin), decompressed: 124.5 MB,
+arm64e `MH_FILESET`, 741 code sections, 74.6 MB of instructions. `pacfix.py scan --kernel` (17 s):
+
+| | count | detail |
+|---|---|---|
+| **rewritten 1:1** | **662,482** | `pac/aut` 261,551 · `blra` 211,766 · `retab` 104,772 · `bra` 42,110 · `xpac` 41,395 · `ldra` 780 · `pacga` 48 · key sysregs 16 · `stlur #0` 11 · `sb` 2 · `blraz` 26 · `braz` 5 |
+| **left for traps** | **3,889** (0.6%) | `rcpc2` 3,221 (LDAPUR/STLUR with an offset) · `ldra-far` 666 · `fjcvtzs` 1 · `flagm` 1 |
+
+So 99.4% of the kernel's problem instructions are fixed ahead of time. The remaining 3,889 must **not** be left
+to traps inside the kernel (some run with interrupts masked or before the trap handler exists). Next
+`pacfix` feature: **trampolines**. Each one becomes a branch to a stub in a new code section, for example
+`LDAPUR Xt, [Xn, #imm]` -> `add Xt, Xn, #imm; ldapr Xt, [Xt]; b back` (the destination register is free to use
+as scratch for loads). Stores and SP-relative forms need a stub that saves a scratch register.
+
+UniXNU confirms the territory: its macOS profile is an "arm64e profile" that *requires* hardware PAC
+(docs/porting/arm64e.md there), and PAC-less devices are only supported on arm64 iOS/iPadOS (<= 18). Running
+macOS on a PAC-less CPU through rewriting is new work.
+
 ## Honest risks
 
 * **Performance.** Rewritten code runs at full speed. Each trap costs hundreds of nanoseconds; a hot loop with an
