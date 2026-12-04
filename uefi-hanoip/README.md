@@ -16,6 +16,8 @@ git clone --depth 1 https://github.com/moto-common/android_device_motorola_hanoi
 cp android_device_motorola_hanoip-kernel/dtbs/sdmmagpie-hanoi-base.dtb Mu-Silicium/Resources/DTBs/hanoip.dtb
 # Qualcomm DXE drivers: first build uses surya's (same SoC); replace with hanoip's own when extracted
 cp -r Mu-Silicium/Binaries/surya Mu-Silicium/Binaries/hanoip
+# UniXNU boot chain: keep the ABL's FDT address for UniXNURamDiskDxe (payload discovery)
+git -C Mu-Silicium apply ../uefi-hanoip/patches/0001-sec-entry-argument-hob.patch
 cd Mu-Silicium && python3 build_uefi.py -d hanoip      # -> Mu-hanoip.img
 ```
 
@@ -31,3 +33,11 @@ cd Mu-Silicium && python3 build_uefi.py -d hanoip      # -> Mu-hanoip.img
 * First build (Mu-Silicium `147965d7`, clang 18): **success**, `Mu-hanoip.img` 1,308,672 bytes,
   boot image header v1, gzip kernel = boot shim + UEFI FD, appended DTB = `sdmmagpie-hanoi-base.dtb`.
   Untested on the phone yet. Built images are not committed (they contain Qualcomm DXE binaries).
+
+## patches/0001-sec-entry-argument-hob.patch
+
+Upstream Mu-Silicium's SEC overwrites x0 (the FDT address the ABL passes, Linux boot protocol) on its first
+instructions. UniXNU's `UniXNURamDiskDxe` finds the payload through `/chosen/linux,initrd-start/-end` of that FDT,
+read from the entry-argument HOB (`DAEE82E6-8090-4E72-BFB9-78C13CD4E359`). The patch keeps x0 in x28 (unused on the
+path to `SecEntry`), passes it to `SecEntry` and builds that HOB. Without it the UniXNU menu showed
+"built-in configuration / no boot entry found" on the phone (test B, Dec 2026).

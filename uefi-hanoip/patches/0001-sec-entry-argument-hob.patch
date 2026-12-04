@@ -1,0 +1,77 @@
+diff --git a/Silicon/Silicium/SiliciumPkg/Sec/AArch64/ModuleEntryPoint.S b/Silicon/Silicium/SiliciumPkg/Sec/AArch64/ModuleEntryPoint.S
+index 0c05ffa3..d44161d5 100644
+--- a/Silicon/Silicium/SiliciumPkg/Sec/AArch64/ModuleEntryPoint.S
++++ b/Silicon/Silicium/SiliciumPkg/Sec/AArch64/ModuleEntryPoint.S
+@@ -13,6 +13,9 @@
+ .set CTRL_SPAN_BIT, BIT23
+ 
+ ASM_FUNC (_ModuleEntryPoint)
++  // Keep the bootloader's x0 (the FDT address, Linux boot protocol) for SecEntry: nothing below uses x28.
++  mov   x28, x0
++
+   // Do Platform Specific Initialization
+   bl    ASM_PFX (PlatformAssemblyInitialize)
+ 
+@@ -51,13 +54,14 @@ ASM_PFX (MainEntryPoint):
+   b.lt  0b
+ 
+   // Set Jump Location
+-  ldr   x0, =ASM_PFX (SecEntry)
++  ldr   x1, =ASM_PFX (SecEntry)
+ 
+   // Clear Frame Pointer
+   mov   x29, xzr
+ 
+-  // Jump to C Code
+-  blr   x0
++  // Jump to C Code with the bootloader's x0
++  mov   x0, x28
++  blr   x1
+ 
+   // Do Infinite Spin
+   b     .
+diff --git a/Silicon/Silicium/SiliciumPkg/Sec/Sec.c b/Silicon/Silicium/SiliciumPkg/Sec/Sec.c
+index 8d586b35..558d4136 100644
+--- a/Silicon/Silicium/SiliciumPkg/Sec/Sec.c
++++ b/Silicon/Silicium/SiliciumPkg/Sec/Sec.c
+@@ -50,6 +50,16 @@ PrintFirmwareVersion (VOID)
+ }
+ #endif
+ 
++//
++// Entry-argument HOB: the bootloader's x0 (FDT address) as a UINT64, for drivers that read the FDT the
++// bootloader prepared, e.g. UniXNURamDiskDxe (its /chosen linux,initrd-start/-end).
++//
++STATIC CONST EFI_GUID  mEntryArgHobGuid = {
++  0xDAEE82E6, 0x8090, 0x4E72, { 0xBF, 0xB9, 0x78, 0xC1, 0x3C, 0xD4, 0xE3, 0x59 }
++};
++
++STATIC UINT64  mEntryArg;
++
+ STATIC
+ EFI_STATUS
+ InitializeMemory (VOID)
+@@ -85,6 +95,9 @@ InitializeMemory (VOID)
+   // Build Stack HOB
+   BuildStackHob (FixedPcdGet64 (PcdCPUCoresStackBase), FixedPcdGet32 (PcdCPUCorePrimaryStackSize));
+ 
++  // Pass the bootloader's entry argument on
++  BuildGuidDataHob (&mEntryArgHobGuid, &mEntryArg, sizeof (mEntryArg));
++
+   return EFI_SUCCESS;
+ }
+ 
+@@ -148,8 +161,12 @@ SecMain (VOID)
+ }
+ 
+ VOID
+-SecEntry (VOID)
++SecEntry (
++  IN UINT64  EntryArg
++  )
+ {
++  mEntryArg = EntryArg;
++
+   // Disable Data Cache
+   ArmDisableDataCache ();
+ 
