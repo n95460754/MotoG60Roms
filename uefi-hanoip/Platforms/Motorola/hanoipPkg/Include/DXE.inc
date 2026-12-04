@@ -45,6 +45,14 @@
   INF FatPkg/EnhancedFatDxe/Fat.inf
   INF MdeModulePkg/Universal/Disk/UnicodeCollation/EnglishDxe/EnglishDxe.inf
 
+!ifdef UNIXNU
+  # UniXNU boot chain (see hanoip.dsc)
+  INF UniXNUPkg/Application/UniXNU/UniXNU.inf
+  INF UniXNUPkg/Driver/UniXNUDxe/UniXNUDxe.inf
+  INF UniXNUPkg/Driver/UniXNURamDiskDxe/UniXNURamDiskDxe.inf
+  INF DarwinBootPkg/Driver/DarwinBoot.inf
+!endif
+
   INF Binaries/hanoip/QcomPkg/Drivers/DALSYSDxe/DALSYSDxe.inf
   INF Binaries/hanoip/QcomPkg/Drivers/ClockDxe/ClockDxe.inf
   INF Binaries/hanoip/QcomPkg/Drivers/HALIOMMUDxe/HALIOMMUDxe.inf

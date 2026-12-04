@@ -1,0 +1,35 @@
+// SPDX-License-Identifier: BSD-3-Clause
+/dts-v1/;
+/include/ "sm7150.dtsi"
+
+/ {
+    model = "Motorola Moto G60";
+    compatible = "motorola,hanoip", "qcom,sm7150";
+
+    memory@80000000 {
+        device_type = "memory";
+        reg = <0 0x80000000 1 0x80000000>;   // 6 GiB (fastboot getvar: "ram: 6GB")
+    };
+
+    reserved-memory {
+        #address-cells = <2>;
+        #size-cells = <2>;
+        ranges;
+        // cont_splash_region of the hanoip DTB: the panel ABL/UEFI lit, 1080x2460.
+        splash_region: framebuffer@9c000000 {
+            label = "cont_splash_region";
+            reg = <0 0x9c000000 0 0x1700000>;
+            no-map;
+        };
+    };
+};
+
+// The scheduler runs the A55 cores as an E cluster and the A76 cores as a P cluster.
+&cpu0 { unixnu,cluster-type = "E"; };
+&cpu1 { unixnu,cluster-type = "E"; };
+&cpu2 { unixnu,cluster-type = "E"; };
+&cpu3 { unixnu,cluster-type = "E"; };
+&cpu4 { unixnu,cluster-type = "E"; };
+&cpu5 { unixnu,cluster-type = "E"; };
+&cpu6 { unixnu,cluster-type = "P"; };
+&cpu7 { unixnu,cluster-type = "P"; };

@@ -59,17 +59,27 @@ packages = [
 
 [firmware.defines]
 DEVICE_MODEL = "hanoip"
+# As our tested Mu-Silicium builds (build_uefi.py without -s).
+ENABLE_SECUREBOOT = "0"
+# Adds the UniXNU boot chain modules to hanoipPkg (uefi-hanoip/.../hanoip.dsc, Include/DXE.inc).
+UNIXNU = "1"
 MEMORY_PROTECTION = "TRUE"
 SHIP_MODE = "FALSE"
 BUILDID_STRING = "hanoip-research"
+
+[device_tree]
+source = "device:dts/hanoip.dts"
+include_dirs = ["soc:dts"]
 
 [payload]
 volume = "HANOIPESP"
 size_mib = 200
 loader = "firmware"
 title = "UniXNU (hanoip)"
-dram_size = "0x80000000"
+dram_size = "0x180000000"   # 6 GiB, as dts/hanoip.dts
 panic_screen = true
+# No PAC on Cortex-A76/A55: rewrite the finished payload kernel (after UniXNU's own patches, before the seal).
+kernel_postprocess = ["python3 {device}/../tools/pacfix/pacfix.py rewrite {kernel} -o {kernel} --kernel"]
 # Kept short for the first boot. timebase-hz: macOS userspace expects Apple's 24 MHz timebase; the
 # Qualcomm counter runs at 19.2 MHz. armcpu-self-ipi: secondary cores get no IPIs without it.
 kernel_args = [

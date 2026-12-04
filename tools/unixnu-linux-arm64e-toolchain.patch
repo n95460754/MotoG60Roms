@@ -22,6 +22,21 @@ index efef7a6..871ca8d 100755
                          '-mkernel', '-DKERNEL_USE', '-O3', '-fPIC', '-w',
                          '-I', rt / 'include', '-I', FAKEROOT / 'System/Library/Frameworks/Kernel.framework/Headers',
                          '-idirafter', src / 'Libc/include', '-idirafter', XNU / 'libsyscall/wrappers',
+diff --git a/scripts/unixnu/bootimg.py b/scripts/unixnu/bootimg.py
+index 558ca5e..6860719 100644
+--- a/scripts/unixnu/bootimg.py
++++ b/scripts/unixnu/bootimg.py
+@@ -37,7 +37,9 @@ def compile_shim(uefi, base, size, requires_header, scratch):
+     offset = next((int(line.split()[0], 16) for line in symbols.splitlines() if line.endswith(' _Payload')), None)
+     if offset != len(shim):
+         raise Error('a literal pool or padding separates the _Payload label from the appended firmware volume')
+-    if requires_header and (shim[56:60] != b'ARM\x64' or struct.unpack_from('<QQ', shim, 8) != (base, len(shim) + size)):
++    # Upstream Mu-Silicium's BootShim.S writes the firmware volume size alone as the image size; a shim that adds
++    # its own length is accepted too. Both boot (the hanoip ABL loads the upstream form, verified on the phone).
++    if requires_header and (shim[56:60] != b'ARM\x64' or struct.unpack_from('<QQ', shim, 8) not in ((base, len(shim) + size), (base, size))):
+         raise Error('the ARM64 image header does not describe the shim plus the firmware volume')
+     return shim
+ 
 diff --git a/scripts/unixnu/kernel.py b/scripts/unixnu/kernel.py
 index 8c74739..fdf990f 100644
 --- a/scripts/unixnu/kernel.py
@@ -58,3 +73,21 @@ index 8c74739..fdf990f 100644
              'CCC_OVERRIDE_OPTIONS': '# +-Wno-missing-designated-field-initializers +-Wno-unused-but-set-global'}
  
  
+diff --git a/scripts/unixnu/payload.py b/scripts/unixnu/payload.py
+index 1f76eb2..583de48 100644
+--- a/scripts/unixnu/payload.py
++++ b/scripts/unixnu/payload.py
+@@ -203,6 +203,13 @@ def build(ctx, kernel=None):
+                 probe.append('--reset-before')
+         run(['python3', ctx.tree / 'scripts/patch-xnu-entry-probe.py', payloads / 'kernel.macho', *screen, *probe],
+             cwd=ctx.tree, env=dict(os.environ, UNIXNU_UEFI=str(ctx.uefi or '')), log_file=ctx.logs / 'payload-patch.log')
++        # [payload] kernel_postprocess: board commands run on the payload kernel after UniXNU's own patches and
++        # before the corecrypto seal, e.g. a binary rewriter for a CPU without some of the kernel's instructions.
++        # {kernel} is the payload kernel, {device} the device repository.
++        for command in spec.get('kernel_postprocess', []):
++            argv = [part.replace('{kernel}', str(payloads / 'kernel.macho')).replace('{device}', str(ctx.device))
++                    for part in command.split()]
++            run(argv, cwd=ctx.tree, log_file=ctx.logs / 'payload-postprocess.log')
+         # The probes rewrite instructions inside __text, which the source corecrypto POST hashes.
+         if b'_source_corecrypto14_bootstrap\0' in Path(kernel).read_bytes():
+             boot_args = ' '.join([line, *spec.get('install', {}).get('confirm_args', [])])

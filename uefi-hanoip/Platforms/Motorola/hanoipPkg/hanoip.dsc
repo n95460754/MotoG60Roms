@@ -91,8 +91,23 @@
   #
   DeviceBootManagerLib|hanoipPkg/Library/HanoipBootManagerLib/HanoipBootManagerLib.inf
 
+!ifdef UNIXNU
+  UniXNULib|UniXNUPkg/Library/UniXNULib/UniXNULib.inf
+!endif
+
 [Components]
   #
   # ACPI Tables
   #
   hanoip/AcpiTables.inf
+
+!ifdef UNIXNU
+  #
+  # UniXNU boot chain (only in builds through `unixnu build firmware`, which defines UNIXNU and adds the
+  # UniXNUPkg and DarwinBootPkg package paths): boot menu, boot option, the payload's RAM disk, XNU loader.
+  #
+  UniXNUPkg/Application/UniXNU/UniXNU.inf
+  UniXNUPkg/Driver/UniXNUDxe/UniXNUDxe.inf
+  UniXNUPkg/Driver/UniXNURamDiskDxe/UniXNURamDiskDxe.inf
+  DarwinBootPkg/Driver/DarwinBoot.inf
+!endif
