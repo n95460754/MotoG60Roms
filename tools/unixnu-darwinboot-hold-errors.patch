@@ -1,0 +1,48 @@
+diff --git a/DarwinBootPkg/Driver/DarwinBoot.c b/DarwinBootPkg/Driver/DarwinBoot.c
+index 0d76d14..e8e7919 100644
+--- a/DarwinBootPkg/Driver/DarwinBoot.c
++++ b/DarwinBootPkg/Driver/DarwinBoot.c
+@@ -930,7 +930,7 @@ LocateInputs (
+ STATIC
+ EFI_STATUS
+ EFIAPI
+-Boot (
++BootInner (
+   IN UNIXNU_LOADER_PROTOCOL    *This,
+   IN CONST UNIXNU_LOADER_BOOT_REQUEST *Request
+   )
+@@ -1450,8 +1450,34 @@ Fail:
+   return Status;
+ }
+ 
++STATIC EFI_STATUS EFIAPI Boot (IN UNIXNU_LOADER_PROTOCOL *This, IN CONST UNIXNU_LOADER_BOOT_REQUEST *Request);
+ STATIC UNIXNU_LOADER_PROTOCOL mLoader = { UNIXNU_LOADER_REVISION, Boot };
+ 
++//
++// Bring-up aid (hanoip, no serial port): when the boot fails, keep its reason and DarwinBoot's own messages on
++// the panel for 30 seconds instead of returning at once to a menu that draws over them.
++//
++STATIC
++EFI_STATUS
++EFIAPI
++Boot (
++  IN UNIXNU_LOADER_PROTOCOL    *This,
++  IN CONST UNIXNU_LOADER_BOOT_REQUEST *Request
++  )
++{
++  EFI_STATUS  Status;
++  CHAR16      Reason[64];
++
++  Status = BootInner (This, Request);
++  if (EFI_ERROR (Status)) {
++    Print (L"DARWINBOOT: failed: %r\n", Status);
++    UnicodeSPrint (Reason, sizeof (Reason), L"DARWINBOOT FAILED: %r", Status);
++    DiagDraw (Reason, 9);
++    gBS->Stall (30 * 1000 * 1000);
++  }
++  return Status;
++}
++
+ STATIC
+ EFI_STATUS
+ EFIAPI

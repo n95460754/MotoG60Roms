@@ -76,6 +76,8 @@ volume = "HANOIPESP"
 size_mib = 200
 loader = "firmware"
 title = "UniXNU (hanoip)"
+# Bring-up: no automatic retry loop; choose the entry with the volume and power keys.
+timeout = 60
 dram_size = "0x180000000"   # 6 GiB, as dts/hanoip.dts
 panic_screen = true
 # No PAC on Cortex-A76/A55: rewrite the finished payload kernel (after UniXNU's own patches, before the seal).
