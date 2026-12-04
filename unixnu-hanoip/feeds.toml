@@ -1,0 +1,5 @@
+# The SM7150 SoC package lives beside this directory in the same repository.
+[[source]]
+name = "sm7150"
+kind = "soc"
+local = "../unixnu-sm7150"

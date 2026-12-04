@@ -1,0 +1,10 @@
+"schema_version" = 2
+
+["soc"]
+"name" = "sm7150"
+"description" = "Qualcomm SM7150 (Snapdragon 730/730G/732G, 'Moorea'): 2x Cortex-A76 + 6x Cortex-A55, no PAC"
+"source_repository" = "https://github.com/moto-common/android_device_motorola_hanoip-kernel"
+"source_revision" = "865268de0abe1455b87b98cf3293d5d2cf7821f3"
+
+["components"]
+"include" = ["ArmCpu", "ArmDTPlatform"]

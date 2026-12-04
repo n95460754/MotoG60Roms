@@ -1,0 +1,123 @@
+schema_version = 2
+
+# Motorola Moto G60 / G40 Fusion ("hanoip"), SM7150-AC. macOS 27.3 (26C5035r), RAM only.
+# Values measured on the phone are in ../docs/device-report.md; the memory map in ../uefi-hanoip.
+# The macOS profile is arm64e: this CPU has no PAC, so the finished kernelcache goes through
+# ../tools/pacfix (rewrite --kernel) before it is packed (docs/pac-less-cpu.md).
+
+[board]
+name = "hanoip"
+soc = "SM7150"
+description = "Motorola Moto G60 (XT2135-2), Snapdragon 732G, 6 GiB"
+kit = "hanoip"
+soc_source = "sm7150"
+os_profile = "macos-27.3-26C5035r"
+
+[components]
+# First milestone: XNU on the screen up to "waiting for root device". No storage driver (RAM only).
+include = ["ArmDTPlatform", "ArmCpu", "XnuPrelink", "DarwinBoot", "RamBlock", "GopFramebuffer", "AppleKeyStoreState", "SoftwareAES"]
+
+[kernel]
+defconfig = "hanoip_macos_defconfig"
+# As sheng's macOS override: the arch and OS configuration; the SoC package (../unixnu-sm7150) adds the
+# secondary-CPU patch to the patch series.
+config_fragments = ["arch:configs/common.config", "os:configs/macos.config"]
+patch_series = ["arch:patches/xnu/series", "soc:patches/xnu-12377/series", "os:patches/xnu/series", "device:patches/xnu/series"]
+archives = [
+  "build-corecrypto-14.py",
+  "build-corecrypto-14.py --namespace",
+  "component:ArmDTPlatform",
+  "component:ArmCpu",
+  "build-libpthread-kernel.py",
+  "component:RamBlock",
+  "component:SoftwareAES",
+  "component:AppleKeyStoreState",
+]
+
+[firmware]
+config = "hanoip"
+dsc = "Platforms/Motorola/hanoipPkg/hanoip.dsc"
+fd = "Build/hanoipPkg/{target}_CLANGPDB/FV/SILICIUM_UEFI.fd"
+submodules = ["Common/Mu", "Common/Mu_OEM_Sample", "Silicium-ACPI", "Silicon/Silicium/OpensslPkg/Library/OpensslLib/openssl"]
+packages = [
+  "{uefi}",
+  "{uefi}/Platforms/Motorola",
+  "{tree}/package",
+  "{tree}/drivers/DarwinBoot",
+  "{edk2}",
+  "{uefi}/Common/Mu",
+  "{uefi}/Common/Mu_OEM_Sample",
+  "{uefi}/Silicon/Qualcomm",
+  "{uefi}/Silicon/Silicium",
+  "{uefi}/Silicium-ACPI",
+  "{uefi}/Silicium-ACPI/Platforms/Motorola",
+  "{uefi}/Silicium-ACPI/Silicon/Qualcomm",
+]
+
+[firmware.defines]
+DEVICE_MODEL = "hanoip"
+MEMORY_PROTECTION = "TRUE"
+SHIP_MODE = "FALSE"
+BUILDID_STRING = "hanoip-research"
+
+[payload]
+volume = "HANOIPESP"
+size_mib = 200
+loader = "firmware"
+title = "UniXNU (hanoip)"
+dram_size = "0x80000000"
+panic_screen = true
+# Kept short for the first boot. timebase-hz: macOS userspace expects Apple's 24 MHz timebase; the
+# Qualcomm counter runs at 19.2 MHz. armcpu-self-ipi: secondary cores get no IPIs without it.
+kernel_args = [
+  "debug=0x14e",
+  "kt_fixed_zones=120",
+  "-no_slto_panic",
+  "use_contiguous_hint=0",
+  "smp=1",
+  "armcpu-self-ipi=1",
+  "log=1",
+  "timebase-hz=24000000",
+]
+
+[payload.adt]
+# T6050, the chip of Mac17,11 (the macOS profile's identity).
+chip_id = "6050"
+# The largest free run is 0xAF0C0000..~0x200000000 (5.3 GiB, measured by HanoipBootManagerLib).
+owned_memory_size = "0x150000000"
+owned_memory_excluded_ranges = 64
+loader_inputs = true
+packed_data_ramdisk = true
+unique_chip_id = "required"
+
+[adt.product.string]
+model = "J120AP"
+artwork-display-gamut = "sRGB"
+
+[adt.product.u32]
+thin-bezel = 1
+
+[adt.defaults.u32]
+sleep-disabled = 1
+# No Apple PMGR or SEP: report a virtual platform, so AMFI does not wait for an ApplePMGRNub (as sheng).
+vmm-present = 1
+
+[adt.chosen.u32]
+# SM7150 has no CTRR: kernel text stays writable by hardware, which XNU must be told.
+kernel-ctrr-to-be-enabled = 0
+
+[adt.buttons.string]
+compatible = "buttons"
+device_type = "buttons"
+
+[adt.buttons.strings]
+button-names = ["hold", "voldown", "volup"]
+
+[adt.buttons.u32]
+home-button-type = 2
+
+[package]
+unixnu = "../UniXNU"
+
+[package.defconfig]
+"macos-27.3-26C5035r" = "hanoip_macos_defconfig"
