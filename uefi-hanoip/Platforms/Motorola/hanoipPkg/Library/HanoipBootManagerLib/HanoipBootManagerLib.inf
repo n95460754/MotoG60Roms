@@ -1,0 +1,30 @@
+[Defines]
+  INF_VERSION                    = 0x00010005
+  BASE_NAME                      = HanoipBootManagerLib
+  FILE_GUID                      = 3B7E61C4-2D58-4F0A-9E83-5C1A0D7B2F46
+  MODULE_TYPE                    = DXE_DRIVER
+  VERSION_STRING                 = 1.0
+  LIBRARY_CLASS                  = DeviceBootManagerLib|DXE_DRIVER
+
+[Sources]
+  HanoipBootManager.c
+
+[Packages]
+  MdePkg/MdePkg.dec
+  MdeModulePkg/MdeModulePkg.dec
+  MsCorePkg/MsCorePkg.dec
+  QcomPkg/QcomPkg.dec
+
+[LibraryClasses]
+  DebugLib
+  UefiBootServicesTableLib
+  UefiLib
+  MemoryAllocationLib
+  RfsProtectionLib
+
+[Guids]
+  gSdCardInitGuid
+  gEfiEventExitBootServicesGuid
+
+[Protocols]
+  gQcomScmProtocolGuid

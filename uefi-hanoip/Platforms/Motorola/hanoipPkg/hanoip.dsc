@@ -86,6 +86,11 @@
   #
   ConfigurationMapLib|hanoipPkg/Library/ConfigurationMapLib/ConfigurationMapLib.inf
 
+  #
+  # hanoip: CPU and memory report on the "no OS" screen (macOS port, phase 2)
+  #
+  DeviceBootManagerLib|hanoipPkg/Library/HanoipBootManagerLib/HanoipBootManagerLib.inf
+
 [Components]
   #
   # ACPI Tables

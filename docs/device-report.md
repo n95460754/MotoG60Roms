@@ -42,3 +42,13 @@ MMI Debug row (look for it in the UEFI memory map, `memmap` in the UEFI shell).
   accepts can still hang before showing anything. Our UEFI image must draw on screen as early as possible.
 * `ramoops_mem` exists: Android's pstore survives warm resets on this phone, so the RAM-only crash log
   (docs/ram-only-boot.md) can use it.
+
+## First UEFI boot (phase 1): PASSED
+
+`fastboot boot Mu-hanoip.img` (Mu-Silicium `147965d7`, surya DXEs, hanoip memory map and DTB) on the XT2135-2:
+the ABL accepted the image, Mu-Silicium started, the panel showed the Project Silicium screen
+"failed to find an operating system", and the phone powered off after 10 s (Mu's normal behaviour
+with nothing to boot). Holding Volume Up during boot opens the Mu boot manager.
+
+Phase 2 image: `HanoipBootManagerLib` prints the CPU ID registers (16K pages, PAC) and the UEFI memory
+map on that screen for 60 s.
