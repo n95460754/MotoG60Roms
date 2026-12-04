@@ -5,4 +5,7 @@ CONFIG_XNU_CRYPTO_BOOTSTRAP="source"
 CONFIG_XNU_DT_PANIC_REGION=y
 CONFIG_XNU_ARMVIRT_PLATFORM=n
 CONFIG_XNU_KERNEL_CHAINED_FIXUPS=y
-CONFIG_XNU_NATIVE_RAM_BLOCK=y
+# Milestone 1 (kernel to "waiting for root device") has no root disk. A RAM-disk root without UniXNU's
+# source storage needs NativeAES with the prelinked crypto closure (build-xnu-4k-baseline.sh); that is
+# milestone 2, together with RamFastboot's RAM root.
+# CONFIG_XNU_NATIVE_RAM_BLOCK is not set

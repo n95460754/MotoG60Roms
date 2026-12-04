@@ -15,7 +15,7 @@ os_profile = "macos-27.3-26C5035r"
 
 [components]
 # First milestone: XNU on the screen up to "waiting for root device". No storage driver (RAM only).
-include = ["ArmDTPlatform", "ArmCpu", "XnuPrelink", "DarwinBoot", "RamBlock", "GopFramebuffer", "AppleKeyStoreState", "SoftwareAES"]
+include = ["ArmDTPlatform", "ArmCpu", "XnuPrelink", "DarwinBoot", "GopFramebuffer", "AppleKeyStoreState", "SoftwareAES"]
 
 [kernel]
 defconfig = "hanoip_macos_defconfig"
@@ -29,7 +29,6 @@ archives = [
   "component:ArmDTPlatform",
   "component:ArmCpu",
   "build-libpthread-kernel.py",
-  "component:RamBlock",
   "component:SoftwareAES",
   "component:AppleKeyStoreState",
 ]
