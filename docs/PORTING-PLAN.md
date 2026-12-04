@@ -73,3 +73,19 @@ touch (ILI7807S TDDI instead of Goodix), memory map (Motorola regions) and OS pr
 No Apple binaries and no Qualcomm/Motorola firmware are in this repository. Get the IPSW from Apple and the
 firmware blobs (panel XML, `uefipil.cfg`...) from your own phone. macOS is Apple's; this is an independent research
 project, not affiliated with Apple, Motorola or Qualcomm.
+
+## Building the macOS kernel on Linux (notes)
+
+UniXNU's Linux toolchain targets the arm64 iOS 17 kernel; its macOS profile is documented as Mac-only. What
+was needed so far to build it on Linux (each change is in this repository):
+
+1. `tools/unixnu-prefetch-xnu-headers.py`: the XNU header restore step downloads from api.github.com /
+   raw.githubusercontent.com; this fills its cache from `git` with `file://` URLs (hashes still checked).
+2. `unixnu-sm7150` carries SM8550's `sheng-platform-power.patch` (a no-op here) because the macOS profile's
+   `zzz-boot-progress.patch` expects it.
+3. `unixnu-hanoip/patches/xnu/non-apple-clang-ptrauth-auth-null.patch`: open-source clang has no fourth
+   `__ptrauth` argument (`"authenticates-null-values"`); irrelevant on a PAC-less CPU after pacfix.
+4. `tools/unixnu-linux-arm64e-toolchain.patch` (apply to the UniXNU checkout): the Linux build environment
+   follows the profile (arm64e, iOS-platform `ios_version` 27.0) instead of a fixed `arm64-apple-ios17.0`.
+5. Milestone 1 leaves out RamBlock (a RAM-disk root without source storage needs the NativeAES prelinked
+   crypto closure: milestone 2).
