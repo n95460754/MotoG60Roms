@@ -120,3 +120,13 @@ after the squares got past that point.
 | P4 | after the 2nd `PE_init_platform` (console created) |
 | P5 | after `vm_mem_bootstrap` in `kernel_bootstrap` |
 | P6 | after `console_init` |
+
+Result on the phone: **P1 restarted, P2 and P3 froze**: the MMU switch works; XNU stops between it and the end
+of the first `PE_init_platform` in `arm_init` (static_if_init, cpu_data_init, the device-tree parse). Next:
+
+| Test | Reset placed |
+|---|---|
+| Q0 | after `static_if_init` in `arm_init` |
+| Q1 | at the call of `PE_init_platform`, before it (immediate reset) |
+| Q2 | after `SecureDTInit` in `PE_init_platform` |
+| Q3 | after `pe_identify_machine` in `PE_init_platform` |
