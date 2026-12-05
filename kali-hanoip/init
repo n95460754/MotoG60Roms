@@ -103,8 +103,8 @@ for i in $(seq 1 30); do
         fi
         # Android's FAT32/exFAT card with Kali in one image file, kali/kali.img (make-kali-image.sh).
         mkdir -p /mnt/sd
-        if mount -t vfat -o rw,noatime,utf8,uid=1000,gid=1000,umask=0002 "$dev" /mnt/sd 2>/dev/null ||
-           mount -t exfat -o rw,noatime,uid=1000,gid=1000,umask=0002 "$dev" /mnt/sd 2>/dev/null; then
+        if mount -t vfat -o rw,noatime,utf8,umask=0000 "$dev" /mnt/sd 2>/dev/null ||
+           mount -t exfat -o rw,noatime,umask=0000 "$dev" /mnt/sd 2>/dev/null; then
             if [ -f /mnt/sd/kali/kali.img ] &&
                mount -t ext4 -o loop,rw,noatime /mnt/sd/kali/kali.img /mnt/kali 2>/dev/null; then
                 if grep -qi kali /mnt/kali/etc/os-release 2>/dev/null; then
@@ -136,8 +136,8 @@ if [ -n "$KALI" ]; then
         mkdir -p /mnt/sd
         for dev in /dev/mmcblk*p*; do
             [ -b "$dev" ] || continue
-            mount -t vfat -o rw,noatime,utf8,uid=1000,gid=1000,umask=0002 "$dev" /mnt/sd 2>/dev/null && break
-            mount -t exfat -o rw,noatime,uid=1000,gid=1000,umask=0002 "$dev" /mnt/sd 2>/dev/null && break
+            mount -t vfat -o rw,noatime,utf8,umask=0000 "$dev" /mnt/sd 2>/dev/null && break
+            mount -t exfat -o rw,noatime,umask=0000 "$dev" /mnt/sd 2>/dev/null && break
         done
     fi
     if grep -q " /mnt/sd " /proc/mounts; then
