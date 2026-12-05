@@ -130,3 +130,18 @@ of the first `PE_init_platform` in `arm_init` (static_if_init, cpu_data_init, th
 | Q1 | at the call of `PE_init_platform`, before it (immediate reset) |
 | Q2 | after `SecureDTInit` in `PE_init_platform` |
 | Q3 | after `pe_identify_machine` in `PE_init_platform` |
+
+Result: **Q0 froze** (reset after `static_if_init`): the stop is between the MMU switch and the end of
+`static_if_init`. On this kernel `arm_init` takes the fileset path (kernel header flag bit 31): `set_tcr`
+(TCR 0x0008_0032_A51A_2591: 4 KiB granules, T1SZ 26, IPS 40 bits, 16-bit ASIDs, all supported by A55/A76),
+chained-fixup walk (empty), `PE_set_kc_header`, `kernel_collection_adjust_mh_addrs`,
+`OSRuntimeSignStructorsInFileset`, then `static_if_init`. The disassembly of this path shows no
+instruction A76 lacks; the two `brk` sanity checks (first load command LC_SEGMENT_64, collection MH_FILESET) hold
+for this kernel. Next:
+
+| Test | Reset placed |
+|---|---|
+| R1 | after `set_tcr` (first call of `arm_init`) |
+| R2 | after `kernel_collection_adjust_mh_addrs` |
+| R3 | after `OSRuntimeSignStructorsInFileset` |
+| R4 | at the call of `static_if_init`, before it (immediate reset) |
