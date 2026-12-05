@@ -44,9 +44,14 @@ touch "$TOOLS/gki/__init__.py"
 echo "==> static busybox (arm64, Debian)"
 BB=$WORK/busybox
 if [ ! -s "$BB" ]; then
-	DEB_PATH=$(curl -fsSL https://deb.debian.org/debian/dists/stable/main/binary-arm64/Packages.gz \
-		| gzip -dc | awk '/^Package: busybox-static$/{f=1} f&&/^Filename:/{print $2; exit}')
 	rm -rf "$WORK/bbdeb" && mkdir -p "$WORK/bbdeb"
+	# download the index to a file first (an early-exiting reader in a pipe
+	# makes curl fail with error 23 under `set -o pipefail`)
+	curl -fsSL https://deb.debian.org/debian/dists/stable/main/binary-arm64/Packages.gz \
+		-o "$WORK/bbdeb/Packages.gz"
+	DEB_PATH=$(gzip -dc "$WORK/bbdeb/Packages.gz" \
+		| awk '/^Package: /{f=($2=="busybox-static")} f&&/^Filename:/{p=$2} END{print p}')
+	[ -n "$DEB_PATH" ] || { echo "busybox-static not found in Debian index"; exit 1; }
 	curl -fsSL "https://deb.debian.org/debian/$DEB_PATH" -o "$WORK/bbdeb/bb.deb"
 	(cd "$WORK/bbdeb" && ar x bb.deb && tar -xf data.tar.* ./usr/bin/busybox)
 	cp "$WORK/bbdeb/usr/bin/busybox" "$BB"
