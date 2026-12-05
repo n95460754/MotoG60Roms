@@ -11,7 +11,6 @@ build's OTA zip without downloading the whole zip.
 The image is for `fastboot boot` only (RAM); nothing is flashed.
 """
 import argparse
-import gzip
 import struct
 from pathlib import Path
 
@@ -49,7 +48,22 @@ def ramdisk(busybox):
         ('etc/passwd', 0o100644, b'root:x:0:0:root:/root:/bin/sh\n', None),
         ('etc/group', 0o100644, b'root:x:0:\ntty:x:5:\n', None),
     ]
-    return gzip.compress(cpio_newc(entries), compresslevel=9, mtime=0)
+    return lz4_legacy(cpio_newc(entries))
+
+
+def lz4_legacy(data, chunk=8 << 20):
+    """LZ4 legacy frame (magic 0x184C2102, then [le32 size][block] per 8 MiB), the format of PixelOS's ramdisks.
+
+    With boot header v3 the bootloader puts the phone's vendor ramdisk (LZ4 legacy) right before this one. The
+    kernel's LZ4 reader takes whatever follows as more LZ4 blocks: a gzip ramdisk there failed with "Decoding
+    failed" (seen in console-ramoops on the phone), so this ramdisk has to be LZ4 legacy too.
+    """
+    import lz4.block
+    out = bytearray(struct.pack('<I', 0x184C2102))
+    for pos in range(0, len(data), chunk):
+        block = lz4.block.compress(data[pos:pos + chunk], mode='high_compression', store_size=False)
+        out += struct.pack('<I', len(block)) + block
+    return bytes(out)
 
 
 def boot_v3(kernel, ramdisk_bytes, os_version, cmdline=b''):
