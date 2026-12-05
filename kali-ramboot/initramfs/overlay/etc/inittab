@@ -1,0 +1,7 @@
+# busybox init for Kali running in RAM on the Moto G60
+::sysinit:/usr/local/sbin/g60-setup
+::respawn:/usr/sbin/sshd -D -e
+::respawn:/usr/local/bin/busybox-g60 udhcpd -f /run/udhcpd.conf
+::respawn:/usr/local/bin/busybox-g60 telnetd -F -p 2323 -l /bin/bash
+::ctrlaltdel:/usr/local/bin/busybox-g60 reboot
+::shutdown:/usr/local/bin/busybox-g60 sync

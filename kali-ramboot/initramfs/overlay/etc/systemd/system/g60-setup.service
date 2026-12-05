@@ -1,0 +1,14 @@
+[Unit]
+Description=Moto G60 RAM boot: USB network + SSH setup
+Before=ssh.service
+DefaultDependencies=no
+After=local-fs.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/g60-setup
+ExecStartPost=/usr/local/bin/busybox-g60 udhcpd /run/udhcpd.conf
+RemainAfterExit=yes
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,151 @@
+#!/bin/busybox sh
+# Moto G60 (hanoip) — Kali Linux RAM boot initramfs.
+# Booted with `fastboot boot`, nothing is written to the phone's storage.
+#
+# 1. brings up USB networking (NCM/RNDIS) + a telnet debug shell
+# 2. finds kali-rootfs.tar.* on the microSD card
+# 3. unpacks it into a tmpfs (RAM)
+# 4. switch_root into Kali, which starts sshd
+
+/bin/busybox --install -s /bin
+export PATH=/bin:/sbin:/usr/bin:/usr/sbin
+
+. /etc/g60.conf
+
+mkdir -p /proc /sys /dev /tmp /run /sd /ram /newroot
+mount -t proc proc /proc
+mount -t sysfs sysfs /sys
+mount -t devtmpfs devtmpfs /dev 2>/dev/null || mdev -s
+mkdir -p /dev/pts && mount -t devpts devpts /dev/pts
+mount -t configfs configfs /sys/kernel/config 2>/dev/null
+
+LOG=/tmp/g60.log
+log() { echo "[g60] $*" >> "$LOG"; echo "[g60] $*" > /dev/kmsg 2>/dev/null; }
+
+# ---------------------------------------------------------------- USB network
+setup_usb() {
+	G=/sys/kernel/config/usb_gadget/g60
+	[ -d /sys/kernel/config/usb_gadget ] || { log "no configfs usb_gadget"; return 1; }
+	mkdir -p $G || return 1
+	echo 0x18D1 > $G/idVendor
+	echo 0xD001 > $G/idProduct
+	mkdir -p $G/strings/0x409
+	echo "Kali-G60"      > $G/strings/0x409/product
+	echo "kali-ramboot"  > $G/strings/0x409/manufacturer
+	echo "G60RAMBOOT"    > $G/strings/0x409/serialnumber
+	mkdir -p $G/configs/c.1/strings/0x409
+	echo "usb net" > $G/configs/c.1/strings/0x409/configuration
+
+	FUNC=""
+	for f in ncm.usb0 rndis.usb0 gsi.rndis rndis_bam.rndis; do
+		if mkdir $G/functions/$f 2>/dev/null; then FUNC=$f; break; fi
+	done
+	[ -n "$FUNC" ] || { log "no usable USB net function"; return 1; }
+	ln -s $G/functions/$FUNC $G/configs/c.1/
+
+	UDC=$(ls /sys/class/udc 2>/dev/null | head -n1)
+	[ -n "$UDC" ] || { log "no UDC found"; return 1; }
+	echo "$UDC" > $G/UDC
+	log "USB gadget: $FUNC on $UDC"
+
+	for i in 1 2 3 4 5 6 7 8 9 10; do
+		for IF in usb0 rndis0 eth0; do
+			if ip link show $IF >/dev/null 2>&1; then
+				ip addr add $IP/24 dev $IF
+				ip link set $IF up
+				echo "$IF" > /tmp/usbif
+				return 0
+			fi
+		done
+		sleep 1
+	done
+	log "USB net interface did not appear"
+	return 1
+}
+
+start_dhcp() {
+	IF=$(cat /tmp/usbif 2>/dev/null) || return
+	cat > /tmp/udhcpd.conf <<-EOF
+		start $HOST_IP
+		end $HOST_IP
+		interface $IF
+		option subnet 255.255.255.0
+		lease_file /tmp/udhcpd.leases
+	EOF
+	touch /tmp/udhcpd.leases
+	udhcpd /tmp/udhcpd.conf
+}
+
+debug_shell() {
+	log "$*"
+	log "debug shell: telnet $IP"
+	telnetd -p 23 -l /bin/sh -F &
+	while true; do sleep 3600; done
+}
+
+setup_usb && start_dhcp
+telnetd -p 23 -l /bin/sh
+log "telnet debug shell on $IP:23 (until Kali starts)"
+
+# ---------------------------------------------------------------- find rootfs
+find_rootfs() {
+	for t in $(seq 1 "$SD_WAIT"); do
+		for dev in /dev/mmcblk*p* /dev/mmcblk[0-9] /dev/sd[a-z][0-9]*; do
+			[ -b "$dev" ] || continue
+			# skip the internal UFS (sd*) partitions unless asked
+			case "$dev" in /dev/sd*) [ "$SCAN_UFS" = 1 ] || continue ;; esac
+			mount -o ro "$dev" /sd 2>/dev/null || continue
+			for f in $ROOTFS_NAMES; do
+				if [ -f "/sd/$ROOTFS_DIR/$f" ]; then
+					ROOTFS="/sd/$ROOTFS_DIR/$f"
+					log "found $ROOTFS on $dev"
+					return 0
+				fi
+			done
+			umount /sd
+		done
+		sleep 1
+	done
+	return 1
+}
+
+find_rootfs || debug_shell "no $ROOTFS_DIR/{$ROOTFS_NAMES} on microSD"
+
+# ---------------------------------------------------------------- unpack to RAM
+mount -t tmpfs -o size=$RAM_SIZE,mode=0755 tmpfs /ram || debug_shell "tmpfs mount failed"
+log "unpacking $ROOTFS into RAM ($RAM_SIZE) ..."
+case "$ROOTFS" in
+	*.xz)  xz -dc "$ROOTFS"   | tar -x -C /ram ;;
+	*.gz)  gzip -dc "$ROOTFS" | tar -x -C /ram ;;
+	*)     tar -x -C /ram -f "$ROOTFS" ;;
+esac || debug_shell "unpack failed (RAM too small?)"
+umount /sd
+
+# NetHunter tarballs have a single top dir (kali-arm64/)
+R=/ram
+if [ ! -e /ram/usr/bin ]; then
+	for d in /ram/*; do [ -e "$d/usr/bin" ] && R="$d" && break; done
+fi
+[ -x "$R/usr/bin/bash" ] || debug_shell "rootfs looks broken: $R"
+mount --bind "$R" /newroot
+
+# ---------------------------------------------------------------- hand over
+cp -a /overlay/. /newroot/
+cp /bin/busybox /newroot/usr/local/bin/busybox-g60
+cp /etc/g60.conf /newroot/etc/g60.conf
+cp "$LOG" /newroot/var/log/g60-initramfs.log 2>/dev/null
+
+killall telnetd udhcpd 2>/dev/null
+
+if [ "$KALI_INIT" = systemd ] && [ -x /newroot/lib/systemd/systemd ]; then
+	NEXT=/lib/systemd/systemd
+else
+	NEXT=/usr/local/bin/busybox-g60
+	set -- init
+fi
+log "switch_root -> $NEXT"
+umount /dev/pts 2>/dev/null
+mount --move /dev  /newroot/dev
+mount --move /sys  /newroot/sys
+mount --move /proc /newroot/proc
+exec switch_root /newroot $NEXT "$@"

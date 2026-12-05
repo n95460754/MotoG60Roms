@@ -1,0 +1,92 @@
+#!/usr/bin/env bash
+# Build kali-ramboot.img for the Moto G60 (hanoip) from YOUR stock boot.img.
+#
+#   ./build.sh path/to/stock/boot.img
+#
+# Output: out/kali-ramboot.img  ->  fastboot boot out/kali-ramboot.img
+# Runs on Linux / WSL. Needs: python3, curl, cpio, gzip, ar (binutils), xz, tar.
+set -euo pipefail
+
+HERE=$(cd "$(dirname "$0")" && pwd)
+STOCK=${1:?usage: $0 stock-boot.img}
+STOCK=$(readlink -f "$STOCK")
+WORK=$HERE/work
+OUT=$HERE/out
+TOOLS=$WORK/tools
+mkdir -p "$WORK" "$OUT" "$TOOLS/gki"
+
+for c in python3 curl cpio gzip ar xz tar; do
+	command -v $c >/dev/null || { echo "missing tool: $c"; exit 1; }
+done
+
+GITILES=https://android.googlesource.com/platform/system/tools/mkbootimg/+/refs/heads/main
+fetch_aosp() { # $1 = path in repo, $2 = dest
+	[ -s "$2" ] || curl -fsSL "$GITILES/$1?format=TEXT" | base64 -d > "$2"
+}
+
+echo "==> AOSP mkbootimg / unpack_bootimg"
+fetch_aosp mkbootimg.py                    "$TOOLS/mkbootimg.py"
+fetch_aosp unpack_bootimg.py               "$TOOLS/unpack_bootimg.py"
+fetch_aosp gki/generate_gki_certificate.py "$TOOLS/gki/generate_gki_certificate.py"
+touch "$TOOLS/gki/__init__.py"
+
+echo "==> static busybox (arm64, Debian)"
+BB=$WORK/busybox
+if [ ! -s "$BB" ]; then
+	DEB_PATH=$(curl -fsSL https://deb.debian.org/debian/dists/stable/main/binary-arm64/Packages.gz \
+		| gzip -dc | awk '/^Package: busybox-static$/{f=1} f&&/^Filename:/{print $2; exit}')
+	rm -rf "$WORK/bbdeb" && mkdir -p "$WORK/bbdeb"
+	curl -fsSL "https://deb.debian.org/debian/$DEB_PATH" -o "$WORK/bbdeb/bb.deb"
+	(cd "$WORK/bbdeb" && ar x bb.deb && tar -xf data.tar.* ./usr/bin/busybox)
+	cp "$WORK/bbdeb/usr/bin/busybox" "$BB"
+fi
+file "$BB" 2>/dev/null | grep -q aarch64 || echo "   (warning: could not confirm busybox is aarch64)"
+
+echo "==> unpacking stock boot.img"
+rm -rf "$WORK/stock" && mkdir -p "$WORK/stock"
+python3 "$TOOLS/unpack_bootimg.py" --boot_img "$STOCK" --out "$WORK/stock" > "$WORK/stock/info.txt"
+python3 "$TOOLS/unpack_bootimg.py" --boot_img "$STOCK" --out "$WORK/stock" \
+	--format=mkbootimg -0 > "$WORK/stock/args.bin"
+cat "$WORK/stock/info.txt"
+[ -s "$WORK/stock/kernel" ] || { echo "no kernel in boot.img?!"; exit 1; }
+
+echo "==> building initramfs"
+RD=$WORK/ramdisk
+rm -rf "$RD" && mkdir -p "$RD"/{bin,sbin,etc,proc,sys,dev,tmp,run,sd,ram,newroot,overlay}
+cp -a "$HERE/initramfs/." "$RD/"
+install -m 0755 "$BB" "$RD/bin/busybox"
+chmod 0755 "$RD/init" "$RD/overlay/usr/local/sbin/g60-setup"
+mkdir -p "$RD/overlay/usr/local/bin"
+# console node so the kernel can open it before devtmpfs is mounted
+command -v fakeroot >/dev/null && FR=fakeroot || FR=""
+(cd "$RD" && $FR sh -c 'mknod -m 600 dev/console c 5 1 2>/dev/null; find . | cpio -o -H newc --quiet -R 0:0' \
+	| gzip -9 > "$WORK/ramdisk.cpio.gz")
+echo "   initramfs: $(du -h "$WORK/ramdisk.cpio.gz" | cut -f1)"
+
+echo "==> repacking boot image"
+# Reuse every argument of the stock image (header version, cmdline, offsets,
+# os_version, ...) but swap in our ramdisk.
+mapfile -d '' ARGS < "$WORK/stock/args.bin"
+NEW=()
+skip=0
+for a in "${ARGS[@]}"; do
+	if [ $skip = 1 ]; then skip=0; continue; fi
+	if [ "$a" = --ramdisk ]; then skip=1; continue; fi
+	NEW+=("$a")
+done
+python3 "$TOOLS/mkbootimg.py" "${NEW[@]}" \
+	--ramdisk "$WORK/ramdisk.cpio.gz" \
+	--output "$OUT/kali-ramboot.img"
+
+ls -lh "$OUT/kali-ramboot.img"
+cat <<EOF
+
+DONE ->  $OUT/kali-ramboot.img
+
+  1. Put the rootfs on the microSD card:   ./prepare-sdcard.sh /media/<your-sd>
+  2. Phone in fastboot (Power + Vol-Down), USB to the PC
+  3. fastboot boot $OUT/kali-ramboot.img
+  4. ssh root@172.16.42.1     (password from initramfs/etc/g60.conf)
+
+Debug if SSH does not come: telnet 172.16.42.1  (initramfs shell)
+EOF
