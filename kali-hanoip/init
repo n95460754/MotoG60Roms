@@ -24,6 +24,17 @@ mkdir -p /dev/pts /dev/shm
 mount -t devpts -o gid=5,mode=620,ptmxmode=666 devpts /dev/pts
 mount -t tmpfs -o mode=0755 run /run
 mount -t tmpfs tmp /tmp
+# Device nodes where Xorg and libinput look for them (/dev/dri, /dev/input); /etc may be Android's symlink.
+[ -L /etc ] && rm -f /etc
+mkdir -p /etc
+printf '%s\n' \
+    'card[0-9]* 0:44 0660 =dri/' \
+    'renderD[0-9]* 0:44 0666 =dri/' \
+    'controlD[0-9]* 0:44 0660 =dri/' \
+    'event[0-9]* 0:105 0660 =input/' \
+    'mice 0:105 0660 =input/' \
+    'mouse[0-9]* 0:105 0660 =input/' \
+    'tty[0-9]* 0:5 0660' > /etc/mdev.conf
 mdev -s
 [ -e /dev/kmsg ] || mknod /dev/kmsg c 1 11
 
@@ -92,8 +103,8 @@ for i in $(seq 1 30); do
         fi
         # Android's FAT32/exFAT card with Kali in one image file, kali/kali.img (make-kali-image.sh).
         mkdir -p /mnt/sd
-        if mount -t vfat -o rw,noatime,utf8 "$dev" /mnt/sd 2>/dev/null ||
-           mount -t exfat -o rw,noatime "$dev" /mnt/sd 2>/dev/null; then
+        if mount -t vfat -o rw,noatime,utf8,uid=1000,gid=1000,umask=0002 "$dev" /mnt/sd 2>/dev/null ||
+           mount -t exfat -o rw,noatime,uid=1000,gid=1000,umask=0002 "$dev" /mnt/sd 2>/dev/null; then
             if [ -f /mnt/sd/kali/kali.img ] &&
                mount -t ext4 -o loop,rw,noatime /mnt/sd/kali/kali.img /mnt/kali 2>/dev/null; then
                 if grep -qi kali /mnt/kali/etc/os-release 2>/dev/null; then
@@ -118,6 +129,21 @@ if [ -n "$KALI" ]; then
     mount -t tmpfs -o mode=0755 run /mnt/kali/run
     mount -t tmpfs -o mode=1777 tmp /mnt/kali/tmp
     mkdir -p /mnt/kali/dev/shm && mount -t tmpfs -o mode=1777 shm /mnt/kali/dev/shm
+    # The card's Android storage (FAT32/exFAT: DCIM, Download...) inside Kali at /media/sdcard: files saved there are
+    # on the SD card and visible in PixelOS too. With kali.img it is already mounted at /mnt/sd; with an ext4 Kali
+    # partition, mount the card's FAT32/exFAT partition now.
+    if ! grep -q " /mnt/sd " /proc/mounts; then
+        mkdir -p /mnt/sd
+        for dev in /dev/mmcblk*p*; do
+            [ -b "$dev" ] || continue
+            mount -t vfat -o rw,noatime,utf8,uid=1000,gid=1000,umask=0002 "$dev" /mnt/sd 2>/dev/null && break
+            mount -t exfat -o rw,noatime,uid=1000,gid=1000,umask=0002 "$dev" /mnt/sd 2>/dev/null && break
+        done
+    fi
+    if grep -q " /mnt/sd " /proc/mounts; then
+        mkdir -p /mnt/kali/media/sdcard
+        mount --bind /mnt/sd /mnt/kali/media/sdcard && log "SD card storage in Kali: /media/sdcard"
+    fi
     # Back to PixelOS from inside Kali (no systemd here, so Kali's own reboot cannot work): reboot-android
     mkdir -p /mnt/kali/usr/local/sbin
     printf '#!/bin/sh\nsync\necho b > /proc/sysrq-trigger\n' > /mnt/kali/usr/local/sbin/reboot-android
@@ -132,6 +158,10 @@ if [ -n "$KALI" ]; then
     else
         log "no /usr/sbin/sshd in Kali: use telnet 172.16.42.1"
     fi
+    # The XFCE desktop: on the phone's panel if Xorg works there, otherwise over VNC (kali-desktop).
+    cp /kali/kali-desktop /mnt/kali/usr/local/sbin/kali-desktop && chmod 755 /mnt/kali/usr/local/sbin/kali-desktop
+    chroot /mnt/kali /usr/local/sbin/kali-desktop &
+    log "desktop starting (log in Kali: /var/log/kali-desktop.log)"
 else
     log "no Kali ext4 partition found on the SD card: telnet 172.16.42.1 gives the ramdisk shell"
 fi

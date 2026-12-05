@@ -26,7 +26,7 @@ import java.io.OutputStream;
  * All work is done by assets/kaliboot.sh as root (Magisk's su); this screen only starts it and shows its output.
  */
 public class MainActivity extends Activity {
-    private static final String[] PAYLOAD = {"kaliboot.sh", "switch-init", "kali-init", "kali-shell", "sd-usb", "busybox"};
+    private static final String[] PAYLOAD = {"kaliboot.sh", "switch-init", "kali-init", "kali-shell", "sd-usb", "kali-desktop", "busybox"};
     private TextView log;
     private ScrollView scroll;
     private final Handler ui = new Handler(Looper.getMainLooper());

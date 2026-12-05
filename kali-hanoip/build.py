@@ -46,6 +46,7 @@ def ramdisk(busybox):
         ('kali/busybox', 0o100755, Path(busybox).read_bytes(), None),
         ('kali/kali-shell', 0o100755, (HERE / 'kali-shell').read_bytes(), None),
         ('kali/sd-usb', 0o100755, (HERE / 'sd-usb').read_bytes(), None),
+        ('kali/kali-desktop', 0o100755, (HERE / 'kali-desktop').read_bytes(), None),
         ('etc/passwd', 0o100644, b'root:x:0:0:root:/root:/bin/sh\n', None),
         ('etc/group', 0o100644, b'root:x:0:\ntty:x:5:\n', None),
     ]

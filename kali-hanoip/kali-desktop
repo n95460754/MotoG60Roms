@@ -1,0 +1,92 @@
+#!/bin/sh
+# kali-desktop: start the XFCE desktop of Kali on the Moto G60 (hanoip). Runs inside the Kali chroot, started by
+# kali-init at boot (log: /var/log/kali-desktop.log). Also usable by hand: kali-desktop [screen|vnc|stop].
+#   screen  Xorg on the phone's panel (msm_drm through the modesetting driver) + the ILITEK touchscreen (libinput)
+#   vnc     the same desktop over VNC: vncviewer 172.16.42.1:5901 on the laptop (password kalikali)
+# Default: screen, and vnc if Xorg does not stay up.
+MODE=${1:-auto}
+LOG=/var/log/kali-desktop.log
+export PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+exec >> "$LOG" 2>&1
+echo "=== $(date) kali-desktop $MODE"
+
+if [ "$MODE" = stop ]; then
+    pkill -x Xorg; pkill -f Xtigervnc; pkill -x xfce4-session
+    exit 0
+fi
+
+# System D-Bus for XFCE (no systemd here).
+mkdir -p /run/dbus
+[ -S /run/dbus/system_bus_socket ] || dbus-daemon --system --fork
+
+# udev's database lets libinput classify the touchscreen and buttons; udevd works without devtmpfs (the nodes are
+# made by the ramdisk's mdev). Best effort: if it fails, the explicit devices below still work.
+if [ -x /usr/lib/systemd/systemd-udevd ] || [ -x /lib/systemd/systemd-udevd ]; then
+    U=$(command -v /usr/lib/systemd/systemd-udevd || command -v /lib/systemd/systemd-udevd)
+    pgrep -f systemd-udevd >/dev/null || "$U" --daemon
+    udevadm trigger --action=add; udevadm settle --timeout=10
+fi
+
+# The panel and the input devices, written as an explicit Xorg configuration (no hotplug needed).
+mkdir -p /etc/X11/xorg.conf.d
+TOUCH=; KEYS=
+for d in /sys/class/input/event*; do
+    name=$(cat "$d/device/name" 2>/dev/null)
+    case "$name" in
+        *ILITEK*|*ilitek*|*touch*|*Touch*) TOUCH="$TOUCH /dev/input/$(basename "$d")" ;;
+        *pon*|*PON*|*gpio-keys*|*gpio_keys*|*keys*) KEYS="$KEYS /dev/input/$(basename "$d")" ;;
+    esac
+done
+echo "touch:$TOUCH keys:$KEYS drm: $(ls /dev/dri 2>/dev/null | tr '\n' ' ')"
+{
+cat <<'EOF'
+Section "ServerFlags"
+    Option "AutoAddDevices" "false"
+    Option "BlankTime" "0"
+EndSection
+Section "Device"
+    Identifier "panel"
+    Driver "modesetting"
+    Option "kmsdev" "/dev/dri/card0"
+    Option "AccelMethod" "none"
+    Option "SWcursor" "true"
+EndSection
+EOF
+n=0
+for t in $TOUCH; do
+    printf 'Section "InputDevice"\n    Identifier "touch%d"\n    Driver "libinput"\n    Option "Device" "%s"\n    Option "CorePointer" "true"\nEndSection\n' $n "$t"
+    n=$((n + 1))
+done
+n=0
+for k in $KEYS; do
+    printf 'Section "InputDevice"\n    Identifier "keys%d"\n    Driver "libinput"\n    Option "Device" "%s"\nEndSection\n' $n "$k"
+    n=$((n + 1))
+done
+} > /etc/X11/xorg.conf.d/90-hanoip.conf
+
+session() {   # $1 = DISPLAY
+    su - kali -c "DISPLAY=$1 XDG_RUNTIME_DIR=/tmp/runtime-kali dbus-launch --exit-with-session startxfce4" &
+}
+mkdir -p /tmp/runtime-kali && chown kali:kali /tmp/runtime-kali && chmod 700 /tmp/runtime-kali
+
+if [ "$MODE" = auto ] || [ "$MODE" = screen ]; then
+    if [ -e /dev/dri/card0 ]; then
+        Xorg :0 vt1 -nolisten tcp -keeptty -novtswitch -logfile /var/log/Xorg.0.log &
+        XPID=$!
+        sleep 8
+        if kill -0 $XPID 2>/dev/null; then
+            echo "Xorg is running on the panel"
+            session :0
+            exit 0
+        fi
+        echo "Xorg exited; see /var/log/Xorg.0.log"
+    else
+        echo "no /dev/dri/card0"
+    fi
+    [ "$MODE" = screen ] && exit 1
+fi
+
+# VNC fallback: the full desktop on the laptop.
+su - kali -c "mkdir -p ~/.vnc; echo kalikali | vncpasswd -f > ~/.vnc/passwd; chmod 600 ~/.vnc/passwd"
+su - kali -c "XDG_RUNTIME_DIR=/tmp/runtime-kali vncserver :1 -geometry 1080x2460 -localhost no -xstartup /usr/bin/startxfce4" \
+    && echo "VNC desktop on :1 (port 5901)"

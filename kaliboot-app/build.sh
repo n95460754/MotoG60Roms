@@ -12,7 +12,7 @@ rm -rf "$OUT" && mkdir -p "$OUT/classes" "$OUT/dex" "$OUT/assets"
 
 cp "$HERE/payload/kaliboot.sh" "$HERE/payload/switch-init" "$OUT/assets/"
 cp "$HERE/../kali-hanoip/init" "$OUT/assets/kali-init"
-cp "$HERE/../kali-hanoip/kali-shell" "$HERE/../kali-hanoip/sd-usb" "$OUT/assets/"
+cp "$HERE/../kali-hanoip/kali-shell" "$HERE/../kali-hanoip/sd-usb" "$HERE/../kali-hanoip/kali-desktop" "$OUT/assets/"
 cp "$BUSYBOX" "$OUT/assets/busybox"
 
 javac -source 11 -target 11 -Xlint:-options -cp "$JAR" -d "$OUT/classes" $(find "$HERE/src" -name '*.java')
