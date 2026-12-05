@@ -13,13 +13,14 @@ ROOT=$WORK/root
 MIRROR=https://kali.download/kali
 ROOTFS=https://kali.download/nethunter-images/current/rootfs/kali-nethunter-rootfs-minimal-arm64.tar.xz
 # Desktop on the phone screen (Xorg + touch through libinput) and, as a fallback, over VNC; SSH for the laptop.
-# GPS: gpsd fed by an Android NMEA forwarder app over UDP; Bluetooth tools for USB adapters; Kali's top-10 tools
-# (EXTRA_PACKAGES= to change them; the image must stay under 4 GiB for a FAT32 card).
+# GPS: gpsd fed by an Android NMEA forwarder app over UDP; Bluetooth tools; Kali's top-10 tools except Metasploit
+# (EXTRA_PACKAGES= to change them). The image must stay under 4 GiB for a FAT32 card: kali-tools-top10 makes the
+# rootfs 5.3 GiB, of which metasploit-framework is 0.6 GiB and the mingw cross compilers it depends on 0.75 GiB.
 PACKAGES="xfce4 xfce4-terminal xfce4-whiskermenu-plugin thunar mousepad xserver-xorg-core xserver-xorg-input-libinput
 xserver-xorg-video-fbdev xinit x11-xserver-utils xinput dbus-x11 at-spi2-core tigervnc-standalone-server
 openssh-server sudo kali-defaults kali-menu fonts-dejavu-core network-manager iw wireless-tools wpasupplicant
 nano htop less gpsd gpsd-clients bluez bluez-tools usbutils pciutils net-tools iproute2 iputils-ping curl wget git
-${EXTRA_PACKAGES:-kali-tools-top10}"
+${EXTRA_PACKAGES:-aircrack-ng hydra john netexec nmap responder sqlmap wireshark}"
 
 echo "== work dir $WORK"
 mkdir -p "$ROOT"
@@ -43,8 +44,10 @@ chmod 755 "$ROOT/usr/sbin/policy-rc.d"
 chroot "$ROOT" /usr/bin/env -i PATH=/usr/sbin:/usr/bin:/sbin:/bin DEBIAN_FRONTEND=noninteractive HOME=/root sh -eu -c "
 apt-get update
 apt-get install -y --no-install-recommends $(echo $PACKAGES)
+apt-get purge -y locales-all 2>/dev/null || true     # 0.23 GiB; C.UTF-8 is built in
+apt-get autoremove --purge -y
 apt-get clean
-rm -rf /var/lib/apt/lists/*
+rm -rf /var/lib/apt/lists/* /usr/share/doc/* /usr/share/man/*
 id kali >/dev/null 2>&1 || useradd -m -s /bin/bash -G sudo kali
 echo kali:kali | chpasswd
 sed -i 's/^#\?PasswordAuthentication.*/PasswordAuthentication yes/' /etc/ssh/sshd_config
@@ -69,6 +72,7 @@ trap - EXIT
 
 USED=$(du -sm --apparent-size "$ROOT" | cut -f1)
 SIZE=$(( USED * 125 / 100 + 300 ))
+[ "$SIZE" -ge 3900 ] || SIZE=3900                   # free space for apt install on the phone
 [ "$SIZE" -le 4000 ] || { echo "rootfs needs ${SIZE} MiB, more than a FAT32 file can hold (4095 MiB)"; exit 1; }
 rm -f "$OUT"
 mke2fs -q -t ext4 -L KALI -d "$ROOT" -b 4096 -O ^metadata_csum_seed "$OUT" "${SIZE}M"
