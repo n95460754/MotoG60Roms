@@ -1,0 +1,133 @@
+#!/bin/busybox sh
+# Kali on the Moto G60 (hanoip), RAM-booted with PixelOS's own kernel: this is /init of the boot ramdisk.
+#
+# The PixelOS kernel (4.14 "Cybertron") has no devtmpfs, no fhandle, no autofs and no framebuffer console, so
+# Kali's systemd cannot be PID 1 here. Like NetHunter, Kali runs as a chroot on this kernel instead:
+#   - USB gadget: NCM network (172.16.42.1, the laptop gets 172.16.42.2 by DHCP) + ACM serial (ttyGS0)
+#   - the Kali root filesystem: the first ext4 partition on the SD card whose /etc/os-release says Kali
+#   - access from the laptop: ssh kali@172.16.42.1 (Kali's own sshd), telnet 172.16.42.1 (root shell in
+#     Kali, no password: only reachable over the USB cable), or the serial console /dev/ttyACM0.
+# Nothing on the phone's internal storage is touched; the SD card partition is mounted read-write.
+# Messages go to the kernel log (dmesg) and /run/kali-boot.log.
+
+/bin/busybox --install -s /bin
+export PATH=/bin:/sbin
+umask 022
+
+mkdir -p /proc /sys /dev /run /tmp /mnt/kali
+mount -t proc proc /proc
+mount -t sysfs sysfs /sys
+mount -t tmpfs -o mode=0755,size=16m dev /dev
+mkdir -p /dev/pts /dev/shm
+mount -t devpts -o gid=5,mode=620,ptmxmode=666 devpts /dev/pts
+mount -t tmpfs -o mode=0755 run /run
+mount -t tmpfs tmp /tmp
+mdev -s
+[ -e /dev/kmsg ] || mknod /dev/kmsg c 1 11
+
+log() {
+    echo "kali-hanoip: $*" > /dev/kmsg
+    echo "$(date +%T) $*" >> /run/kali-boot.log
+}
+log "init started on $(uname -r)"
+
+# --- USB gadget: NCM network + ACM serial ------------------------------------------------------------------
+mount -t configfs none /sys/kernel/config 2>/dev/null
+G=/sys/kernel/config/usb_gadget/kali
+mkdir -p $G
+echo 0x1d6b > $G/idVendor            # Linux Foundation
+echo 0x0104 > $G/idProduct           # multifunction composite gadget
+echo 0x0200 > $G/bcdUSB
+mkdir -p $G/strings/0x409
+echo "hanoip-kali" > $G/strings/0x409/serialnumber
+echo "Motorola" > $G/strings/0x409/manufacturer
+echo "Moto G60 Kali (RAM boot)" > $G/strings/0x409/product
+mkdir -p $G/configs/c.1/strings/0x409
+echo "NCM + serial" > $G/configs/c.1/strings/0x409/configuration
+echo 500 > $G/configs/c.1/MaxPower
+mkdir -p $G/functions/ncm.usb0 $G/functions/acm.gs0
+ln -s $G/functions/ncm.usb0 $G/configs/c.1/ 2>/dev/null
+ln -s $G/functions/acm.gs0 $G/configs/c.1/ 2>/dev/null
+for i in $(seq 1 20); do
+    UDC=$(ls /sys/class/udc 2>/dev/null | head -n1)
+    [ -n "$UDC" ] && break
+    sleep 1
+done
+if [ -n "$UDC" ]; then
+    echo "$UDC" > $G/UDC && log "USB gadget on $UDC" || log "USB gadget: could not bind $UDC"
+else
+    log "USB gadget: no UDC found"
+fi
+
+for i in $(seq 1 10); do
+    ifconfig usb0 172.16.42.1 netmask 255.255.255.0 up 2>/dev/null && break
+    sleep 1
+done
+cat > /run/udhcpd.conf <<EOF
+start 172.16.42.2
+end 172.16.42.2
+interface usb0
+max_leases 1
+option subnet 255.255.255.0
+lease_file /run/udhcpd.leases
+EOF
+touch /run/udhcpd.leases
+udhcpd /run/udhcpd.conf
+log "network: phone 172.16.42.1, laptop 172.16.42.2 (DHCP)"
+
+# --- the Kali partition on the SD card --------------------------------------------------------------------
+KALI=
+for i in $(seq 1 30); do
+    mdev -s
+    for dev in /dev/mmcblk*p* /dev/mmcblk[0-9]; do
+        [ -b "$dev" ] || continue
+        if mount -t ext4 -o rw,noatime "$dev" /mnt/kali 2>/dev/null; then
+            if grep -qi kali /mnt/kali/etc/os-release 2>/dev/null; then
+                KALI=$dev
+                break 2
+            fi
+            umount /mnt/kali
+        fi
+    done
+    sleep 1
+done
+
+if [ -n "$KALI" ]; then
+    log "Kali root filesystem: $KALI"
+    for d in proc sys dev dev/pts run tmp; do mkdir -p /mnt/kali/$d; done
+    mount --bind /proc /mnt/kali/proc
+    mount --bind /sys /mnt/kali/sys
+    mount --bind /dev /mnt/kali/dev
+    mount --bind /dev/pts /mnt/kali/dev/pts
+    mount -t tmpfs -o mode=0755 run /mnt/kali/run
+    mount -t tmpfs -o mode=1777 tmp /mnt/kali/tmp
+    mkdir -p /mnt/kali/dev/shm && mount -t tmpfs -o mode=1777 shm /mnt/kali/dev/shm
+    hostname kali-hanoip
+    echo kali-hanoip > /mnt/kali/etc/hostname 2>/dev/null
+    # Kali's own sshd, if installed (Kali ARM images have openssh-server): ssh kali@172.16.42.1
+    if [ -x /mnt/kali/usr/sbin/sshd ]; then
+        chroot /mnt/kali /usr/bin/ssh-keygen -A >/dev/null 2>&1
+        mkdir -p /mnt/kali/run/sshd
+        chroot /mnt/kali /usr/sbin/sshd && log "Kali sshd started" || log "Kali sshd failed to start"
+    else
+        log "no /usr/sbin/sshd in Kali: use telnet 172.16.42.1"
+    fi
+else
+    log "no Kali ext4 partition found on the SD card: telnet 172.16.42.1 gives the ramdisk shell"
+fi
+
+# --- shells over USB: telnet (network) and the ACM serial port ---------------------------------------------
+telnetd -l /bin/kali-shell -b 172.16.42.1
+( while true; do
+      [ -e /dev/ttyGS0 ] || mdev -s
+      [ -e /dev/ttyGS0 ] && getty -n -l /bin/kali-shell 115200 ttyGS0 vt100
+      sleep 2
+  done ) &
+log "ready: ssh kali@172.16.42.1 | telnet 172.16.42.1 | serial /dev/ttyACM0"
+
+# PID 1 must never exit (the kernel would panic and reboot): keep rescanning devices so that new ones (USB, SD
+# card re-insertion) get nodes, since this kernel has no devtmpfs and blocks hotplug helpers.
+while true; do
+    mdev -s
+    sleep 5
+done

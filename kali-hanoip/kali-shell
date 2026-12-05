@@ -1,0 +1,10 @@
+#!/bin/sh
+# Login shell for telnet and the USB serial console: a root shell inside Kali, or the ramdisk shell if the SD
+# card has no Kali partition.
+export TERM=${TERM:-vt100}
+if [ -x /mnt/kali/bin/bash ]; then
+    exec chroot /mnt/kali /usr/bin/env -i HOME=/root TERM="$TERM" \
+        PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin /bin/bash -l
+fi
+echo "kali-hanoip: no Kali root filesystem mounted (see /run/kali-boot.log); ramdisk shell:"
+exec /bin/sh
