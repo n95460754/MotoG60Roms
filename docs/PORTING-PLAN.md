@@ -175,3 +175,9 @@ LDR) with a scratch vector register that is none of the operands; a test runs th
 for aliasing cases. Words in Libm's `__text` with the same bit patterns are constant tables, so a FEAT_SHA3 word
 is rewritten only when an Advanced SIMD instruction sits within 3 words (6 already matched a Libm table; the
 only real site this misses is IO80211's `aes_128_eax_encrypt`, Wi-Fi, absent here). T2: 124 stubs.
+
+T2 result: blue/magenta squares, then the UniXNU menu stays on screen with no panic text. The FEAT_SHA3 stubs went
+to the padding after the kernel's `__text` (FairPlay's at 0xfffffff00c2cffb0), not into the entry-probe panic
+screen (0xfffffff00bbb75c0). Without `-v` XNU draws nothing unless it panics, so a silent screen may also be a
+kernel waiting later on (for its root device, expected with no root disk yet). Next: T3 (`-v`), T4 (immediate
+reset before `IOFindBSDRoot` in `bsd_init`), T5 (reset after `IOKitInitializeTime`).
