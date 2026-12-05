@@ -99,6 +99,8 @@ skip=0
 for a in "${ARGS[@]}"; do
 	if [ $skip = 1 ]; then skip=0; continue; fi
 	if [ "$a" = --ramdisk ]; then skip=1; continue; fi
+	# optional: KERNEL=/path/to/Image ./build.sh boot.img  -> swap the kernel
+	if [ "$a" = --kernel ] && [ -n "${KERNEL:-}" ]; then skip=1; NEW+=(--kernel "$(readlink -f "$KERNEL")"); continue; fi
 	NEW+=("$a")
 done
 python3 "$TOOLS/mkbootimg.py" "${NEW[@]}" \
