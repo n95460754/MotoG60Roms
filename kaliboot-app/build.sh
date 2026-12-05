@@ -14,6 +14,9 @@ cp "$HERE/payload/kaliboot.sh" "$HERE/payload/switch-init" "$OUT/assets/"
 cp "$HERE/../kali-hanoip/init" "$OUT/assets/kali-init"
 cp "$HERE/../kali-hanoip/kali-shell" "$HERE/../kali-hanoip/sd-usb" "$HERE/../kali-hanoip/kali-desktop" "$OUT/assets/"
 cp "$BUSYBOX" "$OUT/assets/busybox"
+# keystate: freestanding arm64 helper for the power-on boot menu (no libc, any clang with the AArch64 target).
+${CLANG:-clang} --target=aarch64-linux-gnu -nostdlib -static -ffreestanding -fno-stack-protector -fno-builtin -O2 \
+    -fuse-ld=lld -o "$OUT/assets/keystate" "$HERE/payload/keystate.c"
 
 javac -source 11 -target 11 -Xlint:-options -cp "$JAR" -d "$OUT/classes" $(find "$HERE/src" -name '*.java')
 "$BT/d8" --release --min-api 30 --lib "$JAR" --output "$OUT/dex" $(find "$OUT/classes" -name '*.class')

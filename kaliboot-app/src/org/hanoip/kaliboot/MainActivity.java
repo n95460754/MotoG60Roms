@@ -29,7 +29,7 @@ import java.io.OutputStream;
  * All work is done by assets/kaliboot.sh as root (Magisk's su); this screen only starts it and shows its output.
  */
 public class MainActivity extends Activity {
-    private static final String[] PAYLOAD = {"kaliboot.sh", "switch-init", "kali-init", "kali-shell", "sd-usb", "kali-desktop", "busybox"};
+    private static final String[] PAYLOAD = {"kaliboot.sh", "switch-init", "kali-init", "kali-shell", "sd-usb", "kali-desktop", "keystate", "busybox"};
     private TextView log;
     private ScrollView scroll;
     private final Handler ui = new Handler(Looper.getMainLooper());
@@ -58,7 +58,8 @@ public class MainActivity extends Activity {
         root.addView(stop);
         Button reboot = button("REBOOT TO KALI LINUX", Color.rgb(54, 125, 230));
         reboot.setOnClickListener(v -> confirm("Reboot into Kali Linux from the SD card?\n\n"
-                + "Back to PixelOS: run reboot-android in Kali, or hold Power.", "reboot-kali"));
+                + "Back to PixelOS: run reboot-android in Kali, or hold Power.\n\n"
+                + "Without the app: hold Volume Up while the phone starts.", "reboot-kali"));
         root.addView(reboot);
         Button install = button("Install boot switch", Color.rgb(60, 64, 72));
         install.setOnClickListener(v -> confirm("Install the Kali boot switch?\n\nThe current boot image (with Magisk) "

@@ -64,7 +64,7 @@ install)
     say "backup of the current boot image: $BACKUP"
     $MB unpack current.img || fail "magiskboot unpack"
     [ -f ramdisk.cpio ] || fail "no ramdisk in the boot image"
-    for f in switch-init kali-init kali-shell sd-usb kali-desktop busybox; do cp "$FILES/$f" . || fail "copy $f"; done
+    for f in switch-init kali-init kali-shell sd-usb kali-desktop keystate busybox; do cp "$FILES/$f" . || fail "copy $f"; done
     $MB cpio ramdisk.cpio \
         "mv init init.kaliboot-next" \
         "add 0750 init switch-init" \
@@ -73,7 +73,8 @@ install)
         "add 0755 kali/kali-init kali-init" \
         "add 0755 kali/kali-shell kali-shell" \
         "add 0755 kali/sd-usb sd-usb" \
-        "add 0755 kali/kali-desktop kali-desktop" || fail "magiskboot cpio"
+        "add 0755 kali/kali-desktop kali-desktop" \
+        "add 0755 kali/keystate keystate" || fail "magiskboot cpio"
     $MB repack current.img new-boot.img || fail "magiskboot repack"
     size=$(stat -c %s new-boot.img); part=$(blockdev --getsize64 $BOOT)
     [ "$size" -le "$part" ] || fail "new image ($size bytes) larger than the partition ($part)"

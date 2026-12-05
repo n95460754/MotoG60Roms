@@ -34,6 +34,26 @@ if [ -b /kali/metadata ] && $B mount -t ext4 -o rw,noatime /kali/metadata /kali/
     $B umount /kali/mnt
 fi
 $B rm -f /kali/metadata
+
+# Power-on boot menu: Volume Up held while the phone starts -> Kali. keystate asks each input device for the keys
+# held down (EVIOCGKEY); the key drivers (qpnp-pon, gpio-keys) can probe a little after init starts, so look twice.
+if [ -z "$KALI" ] && [ -x /kali/keystate ]; then
+    for try in 1 2 3; do
+        n=0
+        for e in /sys/class/input/event*; do
+            [ -r "$e/dev" ] || continue
+            mm=$($B cat "$e/dev")
+            $B mknod /kali/ev$n c "${mm%:*}" "${mm#*:}" 2>/kali/null
+            n=$((n + 1))
+        done
+        if [ $n -gt 0 ] && /kali/keystate /kali/ev*; then
+            KALI=1
+        fi
+        $B rm -f /kali/ev*
+        [ -n "$KALI" ] && break
+        $B usleep 300000
+    done
+fi
 $B umount /sys
 $B umount /proc
 $B rm -f /kali/null

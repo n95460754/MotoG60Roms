@@ -18,6 +18,20 @@ original init (magiskinit) back at `/init` and runs it, as magiskinit expects (i
 stage). A Kali boot that fails therefore never repeats: the next restart is PixelOS. Tested off-device with arm64
 emulation: normal path, flag path, flag cleared.
 
+## Dual boot
+
+| Start | System |
+|---|---|
+| normal power-on | PixelOS (Magisk) |
+| **hold Volume Up while the phone starts** (after the Motorola logo appears) | Kali, natively from the SD card |
+| app: Reboot to Kali Linux | Kali, natively (one-time flag) |
+| app: Kali desktop on this screen | Kali inside PixelOS (VNC, touch, Wi-Fi, Bluetooth peripherals, GPS through gpsd) |
+| in Kali: `reboot-android`, or restart | PixelOS |
+
+The key is read by `payload/keystate.c`, a freestanding arm64 helper (EVIOCGKEY: a key already held before the
+driver probed produces no event, so BusyBox alone cannot see it). It is only asked when there is no flag; with
+no key held, PixelOS starts after up to about one second.
+
 Remove the switch (Uninstall) before updating Magisk or PixelOS; install it again afterwards.
 
 ## Build
