@@ -126,6 +126,40 @@ class Classify(unittest.TestCase):
         self.assertEqual(pacfix.classify(0xD5381020, kernel=True), (None, None))   # mrs x0, ACTLR_EL1 stays
         self.assertEqual(pacfix.classify(0xD508831F, kernel=True), (None, None))   # tlbi vmalle1is stays
 
+    def test_sha3_eor3_bcax_stubs_compute_the_same(self):
+        """EOR3/BCAX stubs, run on a model of V0-V31 and the stack, for operand aliasing cases (hanoip panic:
+        undefined instruction ce0148d7 = EOR3 in FairPlayIOKit)."""
+        import random
+        mask = (1 << 128) - 1
+
+        def run(words, v):
+            stack = []
+            for w in words:
+                d, n, m = w & 31, (w >> 5) & 31, (w >> 16) & 31
+                if w & 0xFFFFFFE0 == 0x3C9F0FE0:
+                    stack.append(v[d])                               # STR Qt, [SP, #-16]!
+                elif w & 0xFFFFFFE0 == 0x3CC107E0:
+                    v[d] = stack.pop()                               # LDR Qt, [SP], #16
+                elif w & 0xFFE0FC00 == 0x6E201C00:
+                    v[d] = v[n] ^ v[m]                               # EOR
+                elif w & 0xFFE0FC00 == 0x4E601C00:
+                    v[d] = v[n] & ~v[m] & mask                       # BIC
+                else:
+                    self.fail(f'unexpected stub word {w:08x}')
+            self.assertEqual(stack, [])
+        rng = random.Random(7)
+        for bcax in (False, True):
+            for regs in [(0, 1, 2, 3), (18, 19, 7, 18), (1, 2, 3, 1), (5, 5, 6, 7), (5, 6, 5, 7), (31, 30, 29, 28),
+                         (0, 0, 0, 0), (4, 4, 4, 9), (31, 31, 31, 31), (2, 3, 3, 3)]:
+                d, n, m, a = regs
+                insn = (0xCE200000 if bcax else 0xCE000000) | m << 16 | a << 10 | n << 5 | d
+                self.assertEqual(pacfix.classify(insn)[0], 'bcax!' if bcax else 'eor3!')
+                v = [rng.getrandbits(128) for _ in range(32)]
+                want = list(v)
+                want[d] = (v[n] ^ (v[m] & ~v[a] & mask)) if bcax else (v[n] ^ v[m] ^ v[a])
+                run(pacfix.stub_for(insn), v)
+                self.assertEqual(v, want, f'{"bcax" if bcax else "eor3"} {regs}')
+
     def test_no_replacement_is_itself_flagged(self):
         """A rewritten instruction must never be rewritten again (idempotent)."""
         for _, _, new in VECTORS:
@@ -199,6 +233,19 @@ class Umbrella(unittest.TestCase):
         stats, _, _ = pacfix.patch(data, ranges)
         self.assertEqual(stats['retaa/retab'], 1)
         self.assertEqual(data[0x600:0x604], retab)
+
+    def test_sha3_word_among_scalar_words_is_data(self):
+        """EOR3 next to NEON code gets a stub; the same word among scalar words (a Libm table) stays."""
+        eor3 = struct.pack('<I', 0xCE0148D7)
+        neon_and = struct.pack('<I', 0x4E321E12)            # and v18.16b, v16.16b, v18.16b
+        scalar = struct.pack('<I', 0x3D0D2407)              # str b7, [x0, #841] (what the table bytes decode as)
+        blob = bytearray(0x800)
+        blob[0x400:0x40C] = neon_and + eor3 + neon_and      # code
+        blob[0x600:0x60C] = scalar + eor3 + scalar          # table
+        data = tiny_macho([('__text', 0x400, 0x300, pacfix.S_ATTR_PURE_INSTRUCTIONS)], blob)
+        _, todo, far = pacfix.patch(data, pacfix.code_ranges(data))
+        self.assertEqual([f[0] for f in far], [0x404])
+        self.assertEqual(todo['eor3!'], 1)
 
     def test_unflagged_text_in_executable_segment_is_code(self):
         """XNU's __KLD,__text has flags 0 but runs in arm_init (it stopped XNU on hanoip)."""

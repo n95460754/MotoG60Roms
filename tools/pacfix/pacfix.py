@@ -178,6 +178,12 @@ def classify(insn, kernel=False):
         return 'frint32/64!', None                           # FRINT32Z/X, FRINT64Z/X (scalar)
     if insn == 0xD50330FF:
         return 'sb', ISB
+    # FEAT_SHA3 bitwise helpers (ARMv8.2 optional, absent on A76/A55), used without a CPU check by
+    # EndpointSecurity, FairPlayIOKit and IO80211: a stub with plain NEON EOR/BIC (stub_for).
+    if insn & 0xFFE08000 == 0xCE000000:
+        return 'eor3!', None
+    if insn & 0xFFE08000 == 0xCE200000:
+        return 'bcax!', None
     return None, None
 
 
@@ -302,6 +308,24 @@ def find_caves(data):
     return out
 
 
+def _is_vector_insn(word):
+    """Advanced SIMD data processing (vector three-same, two-reg misc, by element, permute, copy...) or FEAT_SHA3."""
+    return (word >> 24) in (0x0E, 0x2E, 0x4E, 0x6E, 0x0F, 0x2F, 0x4F, 0x6F, 0x5E, 0x7E, 0xCE)
+
+
+def _among_vector_code(data, off, start, end):
+    """A FEAT_SHA3 word is code when vector code surrounds it: nearby there is an Advanced
+    SIMD instruction other than another FEAT_SHA3 word (3 words either side; 6 already matched a Libm table). In Libm's __text the same bit patterns occur inside
+    constant tables, among words that decode as unrelated scalar loads, stores and branches."""
+    for delta in (-12, -8, -4, 4, 8, 12):
+        o = off + delta
+        if start <= o < end:
+            word = struct.unpack_from('<I', data, o)[0]
+            if _is_vector_insn(word) and word >> 24 != 0xCE:
+                return True
+    return False
+
+
 def patch(data, ranges, kernel=False, apply=True):
     """1:1 pass. Returns (stats, todo, far) where far lists (fileoff, vmaddr, insn, kind) left in place."""
     stats, todo, far = Counter(), Counter(), []
@@ -312,6 +336,8 @@ def patch(data, ranges, kernel=False, apply=True):
             kind, new = classify(insn, kernel)
             if kind is None:
                 continue
+            if kind in ('eor3!', 'bcax!') and not _among_vector_code(data, off, start & ~3, end):
+                continue                                             # bytes of a table inside __text (Libm)
             if new is None:
                 todo[kind] += 1
                 far.append((off, vmaddr + (off - start), insn, kind))
@@ -371,6 +397,18 @@ def stub_for(insn):
         if rt == 31:
             return None
         return [enc_addsub(rt, rn, offset), 0xF9400000 | rt << 5 | rt]              # ADD Xt; LDR Xt,[Xt]
+    if insn & 0xFFC08000 in (0xCE000000, 0xCE200000):                # EOR3 / BCAX Vd.16B, Vn, Vm, Va
+        vd, vn, vm, va = insn & 31, (insn >> 5) & 31, (insn >> 16) & 31, (insn >> 10) & 31
+        # A scratch vector register that is none of the operands, saved below SP (arm64 has no red zone; the
+        # pre-index store moves SP first, so an interrupt in between cannot overwrite the slot).
+        vt = next(r for r in range(31, -1, -1) if r not in (vd, vn, vm, va))
+        if insn & 0x00200000:                                        # BCAX: d = n ^ (m & ~a)
+            work = [0x4E601C00 | va << 16 | vm << 5 | vt,              # BIC  Vt.16B, Vm.16B, Va.16B
+                    0x6E201C00 | vt << 16 | vn << 5 | vd]              # EOR  Vd.16B, Vn.16B, Vt.16B
+        else:                                                        # EOR3: d = n ^ m ^ a
+            work = [0x6E201C00 | vm << 16 | vn << 5 | vt,              # EOR  Vt.16B, Vn.16B, Vm.16B
+                    0x6E201C00 | va << 16 | vt << 5 | vd]              # EOR  Vd.16B, Vt.16B, Va.16B
+        return [0x3C9F0FE0 | vt] + work + [0x3CC107E0 | vt]          # STR Qt,[SP,#-16]! ... LDR Qt,[SP],#16
     return None
 
 

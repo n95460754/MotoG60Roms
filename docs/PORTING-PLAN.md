@@ -166,3 +166,12 @@ collection has it; its POST hashes its own first `__text` (HMAC-SHA256, key one 
 value. `tools/reseal-corecrypto-kext.py` (new `kernel_postprocess` step after pacfix) writes the HMAC of the
 rewritten code; checked first on the unmodified kernel (stored = computed, af83a7a9...). No self test is turned
 off. Next: T1.
+
+T1 result: FIPS passed; next panic `Undefined kernel instruction ... instr=ce0148d7` (EOR3, FEAT_SHA3) in
+FairPlayIOKit's start path (`com_apple_driver_FairPlayIOKit::start` -> `LSKDKext_start` -> obfuscated code). The
+pre-boot scan had listed FEAT_SHA3 words in FairPlayIOKit, EndpointSecurity, IO80211 and corecrypto; only
+corecrypto checks the CPU (`*_hwassist`). pacfix now turns EOR3/BCAX into stubs (STR q-scratch; EOR/BIC; EOR;
+LDR) with a scratch vector register that is none of the operands; a test runs the stubs on a model of V0-V31
+for aliasing cases. Words in Libm's `__text` with the same bit patterns are constant tables, so a FEAT_SHA3 word
+is rewritten only when an Advanced SIMD instruction sits within 3 words (6 already matched a Libm table; the
+only real site this misses is IO80211's `aes_128_eax_encrypt`, Wi-Fi, absent here). T2: 124 stubs.
