@@ -70,3 +70,20 @@ need emulation too.
 UEFI memory map: 6092 MiB described, 5741 MiB usable after boot, **largest usable run starts at
 `0xAF0C0000`** (right after the MMI Debug row) and is ~5.3 GiB: that is what DarwinBoot will hand to XNU.
 The Motorola debug/ramoops region at `0xAF000000` is EfiReservedMemoryType: reserved, as intended.
+
+## Touch, Wi-Fi and Bluetooth hardware (from the hanoip DTB and dtbo, Dec 2026)
+
+Facts for later drivers; nothing of this is in the macOS build yet (the kernel does not get past
+`PE_init_platform` so far, tests P/Q).
+
+**Touch** (dtbo fragment@73, target `qupv3_se6_spi`): Ilitek in-cell TDDI of the ILI7807S panel,
+`compatible = "tchip,ilitek"`, SPI chip-select 0 at up to 12 MHz (`spi-max-frequency = 0xb71b00`), no polling.
+Bus: QUPv3 SE6 GENI SPI at **0x00A80000** (+0x4000), GIC SPI 0x161, `status = "disabled"` in the base DTB
+(the overlay enables it). Reset on TLMM GPIO 8, interrupt on TLMM GPIO 9 (falling edge, 0x2002). Gesture keys
+reported. Linux driver: Ilitek `ili9881x`-family SPI protocol. A macOS driver needs: GENI SPI master (SE clocks via
+GCC), TLMM GPIO 8/9 and the GPIO interrupt, the Ilitek protocol, and an IOHIDEventService multitouch digitizer.
+
+**Wi-Fi** (`qcom,icnss`): WCN3990, the integrated WLAN of SM7150; registers at **0x18800000** (+0x800000),
+12 interrupts (GIC SPI 0x19E..0x1A9), behind the SMMU (`iommus`, IOVA 0xA0000000). Firmware runs on the WCN
+core and is brought up through the modem subsystem with QMI (Linux: ath10k_snoc + qcom_q6v5/remoteproc + QMI).
+**Bluetooth** (`qca,wcn3990`): the same chip, HCI over a QUPv3 UART, four regulators (vdd-io/core/pa/xtal).
