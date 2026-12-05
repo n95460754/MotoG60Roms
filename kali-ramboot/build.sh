@@ -75,9 +75,20 @@ chmod 0755 "$RD/init" "$RD/overlay/usr/local/sbin/g60-setup"
 mkdir -p "$RD/overlay/usr/local/bin"
 # console node so the kernel can open it before devtmpfs is mounted
 command -v fakeroot >/dev/null && FR=fakeroot || FR=""
+# Use the SAME compression as the stock ramdisk: the kernel may only be able
+# to unpack that one (Android 12+ ROMs usually use lz4 legacy, not gzip).
+MAGIC=$(head -c4 "$WORK/stock/ramdisk" | od -An -tx1 | tr -d ' \n')
+case "$MAGIC" in
+	02214c18)  COMP="lz4 -l -12 -c"; CNAME=lz4-legacy
+	           command -v lz4 >/dev/null || { echo "missing tool: lz4  (sudo apt install lz4)"; exit 1; } ;;
+	1f8b*)     COMP="gzip -9 -c"; CNAME=gzip ;;
+	fd377a58*) COMP="xz --check=crc32 -c"; CNAME=xz ;;
+	*)         COMP="gzip -9 -c"; CNAME="gzip (unknown stock magic $MAGIC)" ;;
+esac
+echo "   stock ramdisk compression: $CNAME"
 (cd "$RD" && $FR sh -c 'mknod -m 600 dev/console c 5 1 2>/dev/null; find . | cpio -o -H newc --quiet -R 0:0' \
-	| gzip -9 > "$WORK/ramdisk.cpio.gz")
-echo "   initramfs: $(du -h "$WORK/ramdisk.cpio.gz" | cut -f1)"
+	| $COMP > "$WORK/ramdisk.img")
+echo "   initramfs: $(du -h "$WORK/ramdisk.img" | cut -f1)"
 
 echo "==> repacking boot image"
 # Reuse every argument of the stock image (header version, cmdline, offsets,
@@ -91,7 +102,7 @@ for a in "${ARGS[@]}"; do
 	NEW+=("$a")
 done
 python3 "$TOOLS/mkbootimg.py" "${NEW[@]}" \
-	--ramdisk "$WORK/ramdisk.cpio.gz" \
+	--ramdisk "$WORK/ramdisk.img" \
 	--output "$OUT/kali-ramboot.img"
 
 ls -lh "$OUT/kali-ramboot.img"
