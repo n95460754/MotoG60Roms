@@ -70,7 +70,7 @@ index 3c20568..7044abf 100644
    return Status;
  }
 diff --git a/MdeModulePkg/Core/Dxe/Event/Event.c b/MdeModulePkg/Core/Dxe/Event/Event.c
-index 75189c3..2d0d55f 100644
+index 75189c3..37bf29d 100644
 --- a/MdeModulePkg/Core/Dxe/Event/Event.c
 +++ b/MdeModulePkg/Core/Dxe/Event/Event.c
 @@ -149,6 +149,165 @@ CoreInitializeEventServices (
@@ -97,8 +97,8 @@ index 75189c3..2d0d55f 100644
 +  UINT64  Glyph, Data;
 +  CHAR8   Ch;
 +
-+  X = 0;
-+  Y = 20 + Line * 42;
++  X = 40;
++  Y = 700 + Line * 42;
 +  for (Index = 0; Text[Index] != 0 && X + 18 <= 1080; Index++, X += 18) {
 +    Ch = Text[Index];
 +    if ((Ch < 32) || (Ch > 126)) { Ch = '?'; }
@@ -231,8 +231,8 @@ index 75189c3..2d0d55f 100644
 +    }
 +  }
 +  *Out = 0;
-+  // 55 lines fit between the top of the panel and the menu's squares; wrap instead of writing past the panel.
-+  HanoipText (mHanoipLine % 36, Text);
++  // Lines 700..1540 px: below the logo and the camera hole, above DarwinBoot's squares; wrap after 20.
++  HanoipText (mHanoipLine % 20, Text);
 +  mHanoipLine++;
 +}
 +
