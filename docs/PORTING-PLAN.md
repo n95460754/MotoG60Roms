@@ -101,3 +101,22 @@ Kernel images contain Apple code and are never committed.
 
 Additional build changes for this milestone: sheng's 12377 bring-up prefix (unixnu-hanoip/patches/xnu-12377),
 `[kernel] arm_arch = "8.2"`, board stubs (unixnu-hanoip/package/HanoipStubs.c), libcc_kext for the kernel triple.
+
+### Milestone: XNU runs on hanoip (Dec 2026)
+
+With DarwinBoot entering the kernel without ExitBootServices (test N2: one firmware handler never returns
+there, investigated by test N), the phone showed DarwinBoot's green hand-off square, XNU's blue entry square and
+the magenta square written just before the MMU is enabled: the first macOS kernel instructions ran on the
+Moto G60. Nothing can be drawn between the MMU switch and the video console, so the next tests (P1-P6) use
+UniXNU's entry probe with a timed PSCI reset instead (`[payload] entry_probe_reset_delay/after/in/occurrence`,
+panic screen off because both do not fit in the entry padding): a phone that restarts by itself about 10 s
+after the squares got past that point.
+
+| Test | Reset placed |
+|---|---|
+| P1 | right after the MMU is on |
+| P2 | after the 1st `PE_init_platform` in `arm_init` |
+| P3 | after `arm_vm_init` |
+| P4 | after the 2nd `PE_init_platform` (console created) |
+| P5 | after `vm_mem_bootstrap` in `kernel_bootstrap` |
+| P6 | after `console_init` |
