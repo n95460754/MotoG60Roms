@@ -8,8 +8,19 @@
 set -euo pipefail
 
 HERE=$(cd "$(dirname "$0")" && pwd)
-STOCK=${1:?usage: $0 stock-boot.img}
-STOCK=$(readlink -f "$STOCK")
+if [ $# -lt 1 ]; then
+	echo "usage: $0 /path/to/stock/boot.img"
+	echo "  (boot.img from the Moto G60 stock firmware zip — same version as on the phone)"
+	exit 1
+fi
+if [ ! -f "$1" ]; then
+	echo "ERROR: file not found: $1"
+	echo "  Check the path. On a Bulgarian system Downloads is ~/Свалени, e.g.:"
+	echo "  $0 ~/Свалени/boot.img"
+	exit 1
+fi
+STOCK=$(readlink -f "$1")
+trap 'echo; echo "ERROR: build failed at line $LINENO (see message above)"' ERR
 WORK=$HERE/work
 OUT=$HERE/out
 TOOLS=$WORK/tools
