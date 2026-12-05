@@ -21,6 +21,25 @@ kali-hanoip/build.py --boot img/boot.img --busybox <static arm64 busybox> -o kal
 Static busybox: Debian `busybox-static` (arm64), `usr/bin/busybox`. The boot image must come from the same
 PixelOS build as the phone: the bootloader adds the phone's own `vendor_boot` (dtb, command line).
 
+## Preparing the SD card (no card reader needed)
+
+The card needs an **ext4 partition** with Kali's arm64 root filesystem (FAT32/exFAT cannot hold Linux files,
+and an image file on FAT32 is limited to 4 GiB). Android's FAT32 partition can stay, shrunk.
+
+1. Boot this image, `telnet 172.16.42.1`, run `sd-usb`: the whole SD card appears on the laptop as a USB drive
+   (`lsblk`; about 125 GB on the hanoip tested). Telnet reconnects after a few seconds.
+2. Back up what you need from the card's FAT32 partition.
+3. GParted on the laptop: shrink the FAT32 partition, create an **ext4** partition (label `KALI`, 16 GB or more)
+   in the freed space, apply.
+4. Kali's NetHunter arm64 rootfs (XFCE, KeX, SSH, user `kali`):
+   ```
+   wget https://kali.download/nethunter-images/current/rootfs/kali-nethunter-rootfs-full-arm64.tar.xz
+   sudo mount /dev/sdX2 /mnt          # the new ext4 partition
+   sudo tar -xJpf kali-nethunter-rootfs-full-arm64.tar.xz -C /mnt --strip-components=1 --numeric-owner
+   sync && sudo umount /mnt
+   ```
+5. In telnet: `sd-usb off`, then restart the phone and boot this image again.
+
 ## Use
 
 1. SD card: an ext4 partition with a Kali arm64 root filesystem (`/etc/os-release` says Kali).

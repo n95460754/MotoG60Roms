@@ -1,0 +1,33 @@
+#!/bin/sh
+# sd-usb: show the phone's whole SD card (/dev/mmcblk0) to the laptop as a USB drive, next to the USB network.
+# Run from the ramdisk shell (telnet 172.16.42.1). The USB connection restarts once: telnet drops; connect again.
+# While exported, nothing on the phone may use the card: Kali's chroot must not be mounted.
+#   sd-usb        export the card
+#   sd-usb off    stop exporting
+G=/sys/kernel/config/usb_gadget/kali
+F=$G/functions/mass_storage.sd
+UDC=$(ls /sys/class/udc | head -n1)
+
+if grep -q " /mnt/kali " /proc/mounts; then
+    echo "sd-usb: /mnt/kali is mounted (Kali running from the card); unmount it first:" >&2
+    echo "        umount -R /mnt/kali   (stop Kali's sshd first: killall sshd)" >&2
+    exit 1
+fi
+
+echo "" > $G/UDC
+if [ "$1" = off ]; then
+    rm -f $G/configs/c.1/mass_storage.sd
+    rmdir $F 2>/dev/null
+    echo "$UDC" > $G/UDC
+    echo "sd-usb: card no longer exported"
+    exit 0
+fi
+mkdir -p $F
+echo 0 > $F/lun.0/cdrom
+echo 0 > $F/lun.0/ro
+echo 1 > $F/lun.0/removable
+echo /dev/mmcblk0 > $F/lun.0/file
+ln -s $F $G/configs/c.1/ 2>/dev/null
+echo "$UDC" > $G/UDC
+echo "kali-hanoip: SD card exported as a USB drive" > /dev/kmsg
+echo "sd-usb: the SD card is now a USB drive on the laptop (telnet reconnects in a few seconds)"
