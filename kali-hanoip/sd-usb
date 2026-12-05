@@ -8,9 +8,9 @@ G=/sys/kernel/config/usb_gadget/kali
 F=$G/functions/mass_storage.sd
 UDC=$(ls /sys/class/udc | head -n1)
 
-if grep -q " /mnt/kali " /proc/mounts; then
-    echo "sd-usb: /mnt/kali is mounted (Kali running from the card); unmount it first:" >&2
-    echo "        umount -R /mnt/kali   (stop Kali's sshd first: killall sshd)" >&2
+if grep -q -E " /mnt/(kali|sd) " /proc/mounts; then
+    echo "sd-usb: the card is in use (Kali running from it); stop Kali and unmount first:" >&2
+    echo "        killall sshd; umount -R /mnt/kali; umount /mnt/sd" >&2
     exit 1
 fi
 

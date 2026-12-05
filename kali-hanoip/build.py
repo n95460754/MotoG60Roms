@@ -36,16 +36,16 @@ def cpio_newc(entries):
 
 
 def ramdisk(busybox):
-    dirs = ['bin', 'sbin', 'dev', 'proc', 'sys', 'run', 'tmp', 'mnt', 'mnt/kali', 'etc', 'root']
+    dirs = ['kali', 'bin', 'sbin', 'dev', 'proc', 'sys', 'run', 'tmp', 'mnt', 'mnt/kali', 'etc', 'root']
     entries = [(d, 0o040755, None, None) for d in dirs]
     entries += [
         ('dev/console', 0o020600, None, (5, 1)),
         ('dev/null', 0o020666, None, (1, 3)),
         ('dev/kmsg', 0o020644, None, (1, 11)),
         ('init', 0o100755, (HERE / 'init').read_bytes(), None),
-        ('bin/busybox', 0o100755, Path(busybox).read_bytes(), None),
-        ('bin/kali-shell', 0o100755, (HERE / 'kali-shell').read_bytes(), None),
-        ('bin/sd-usb', 0o100755, (HERE / 'sd-usb').read_bytes(), None),
+        ('kali/busybox', 0o100755, Path(busybox).read_bytes(), None),
+        ('kali/kali-shell', 0o100755, (HERE / 'kali-shell').read_bytes(), None),
+        ('kali/sd-usb', 0o100755, (HERE / 'sd-usb').read_bytes(), None),
         ('etc/passwd', 0o100644, b'root:x:0:0:root:/root:/bin/sh\n', None),
         ('etc/group', 0o100644, b'root:x:0:\ntty:x:5:\n', None),
     ]

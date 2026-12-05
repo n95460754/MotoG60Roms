@@ -7,4 +7,4 @@ if [ -x /mnt/kali/bin/bash ]; then
         PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin /bin/bash -l
 fi
 echo "kali-hanoip: no Kali root filesystem mounted (see /run/kali-boot.log); ramdisk shell:"
-exec /bin/sh
+exec /kali/bin/sh

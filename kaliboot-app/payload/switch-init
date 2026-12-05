@@ -1,0 +1,49 @@
+#!/kali/busybox sh
+# Kali Boot switch: /init of the phone's boot ramdisk, PID 1, in front of Magisk's init (or Android's).
+# The app (kaliboot.sh reboot-kali) leaves the flag file kaliboot/next on the metadata partition. If it is there,
+# the flag is removed FIRST and Kali starts (/kali/kali-init, same code as the RAM boot); otherwise, or if
+# anything here fails, the original init runs unchanged. Removing the flag before Kali starts means a failed
+# Kali boot never repeats: the next restart is PixelOS again.
+B=/kali/busybox
+KALI=
+$B mkdir -p /proc /sys /kali/mnt
+# /dev is still empty here: a redirection to /dev/null would fail and skip its command. A private null device.
+$B mknod -m 666 /kali/null c 1 3
+$B mount -t proc proc /proc
+$B mount -t sysfs sysfs /sys
+
+# The metadata partition by its GPT name (UFS is probed before init runs; wait up to 5 s anyway).
+i=0
+while [ $i -lt 50 ] && [ ! -b /kali/metadata ]; do
+    for u in /sys/class/block/*/uevent; do
+        if $B grep -qx PARTNAME=metadata "$u" 2>/kali/null; then
+            $B mknod /kali/metadata b "$($B sed -n 's/^MAJOR=//p' "$u")" "$($B sed -n 's/^MINOR=//p' "$u")"
+            break
+        fi
+    done
+    [ -b /kali/metadata ] || $B usleep 100000
+    i=$((i + 1))
+done
+
+if [ -b /kali/metadata ] && $B mount -t ext4 -o rw,noatime /kali/metadata /kali/mnt 2>/kali/null; then
+    if [ -f /kali/mnt/kaliboot/next ]; then
+        $B rm -f /kali/mnt/kaliboot/next
+        KALI=1
+    fi
+    $B sync
+    $B umount /kali/mnt
+fi
+$B rm -f /kali/metadata
+$B umount /sys
+$B umount /proc
+$B rm -f /kali/null
+
+if [ -n "$KALI" ]; then
+    exec $B sh /kali/kali-init
+fi
+# Put the original init (magiskinit on a Magisk-patched boot) back at /init before running it: magiskinit
+# copies "/init" to /data/magiskinit for its second stage and renames /.backup/init to "/init", so it must find
+# itself there (native/src/init/mount.rs prepare_data, init.rs restore_ramdisk_init). The ramdisk is writable.
+$B rm -f /init
+$B mv /init.kaliboot-next /init
+exec /init "$@"

@@ -1,5 +1,6 @@
-#!/bin/busybox sh
-# Kali on the Moto G60 (hanoip), RAM-booted with PixelOS's own kernel: this is /init of the boot ramdisk.
+#!/kali/busybox sh
+# Kali on the Moto G60 (hanoip) with PixelOS's own kernel. PID 1: /init of the RAM-boot ramdisk, or started by
+# the app's boot switch (kaliboot-app) instead of Android. Its files live in /kali (busybox, kali-shell, sd-usb).
 #
 # The PixelOS kernel (4.14 "Cybertron") has no devtmpfs, no fhandle, no autofs and no framebuffer console, so
 # Kali's systemd cannot be PID 1 here. Like NetHunter, Kali runs as a chroot on this kernel instead:
@@ -10,8 +11,9 @@
 # Nothing on the phone's internal storage is touched; the SD card partition is mounted read-write.
 # Messages go to the kernel log (dmesg) and /run/kali-boot.log.
 
-/bin/busybox --install -s /bin
-export PATH=/bin:/sbin
+mkdir -p /kali/bin
+/kali/busybox --install -s /kali/bin
+export PATH=/kali/bin:/bin:/sbin
 umask 022
 
 mkdir -p /proc /sys /dev /run /tmp /mnt/kali
@@ -88,6 +90,20 @@ for i in $(seq 1 30); do
             fi
             umount /mnt/kali
         fi
+        # Android's FAT32/exFAT card with Kali in one image file, kali/kali.img (make-kali-image.sh).
+        mkdir -p /mnt/sd
+        if mount -t vfat -o rw,noatime,utf8 "$dev" /mnt/sd 2>/dev/null ||
+           mount -t exfat -o rw,noatime "$dev" /mnt/sd 2>/dev/null; then
+            if [ -f /mnt/sd/kali/kali.img ] &&
+               mount -t ext4 -o loop,rw,noatime /mnt/sd/kali/kali.img /mnt/kali 2>/dev/null; then
+                if grep -qi kali /mnt/kali/etc/os-release 2>/dev/null; then
+                    KALI="$dev:/kali/kali.img"
+                    break 2
+                fi
+                umount /mnt/kali
+            fi
+            umount /mnt/sd
+        fi
     done
     sleep 1
 done
@@ -102,6 +118,10 @@ if [ -n "$KALI" ]; then
     mount -t tmpfs -o mode=0755 run /mnt/kali/run
     mount -t tmpfs -o mode=1777 tmp /mnt/kali/tmp
     mkdir -p /mnt/kali/dev/shm && mount -t tmpfs -o mode=1777 shm /mnt/kali/dev/shm
+    # Back to PixelOS from inside Kali (no systemd here, so Kali's own reboot cannot work): reboot-android
+    mkdir -p /mnt/kali/usr/local/sbin
+    printf '#!/bin/sh\nsync\necho b > /proc/sysrq-trigger\n' > /mnt/kali/usr/local/sbin/reboot-android
+    chmod 755 /mnt/kali/usr/local/sbin/reboot-android
     hostname kali-hanoip
     echo kali-hanoip > /mnt/kali/etc/hostname 2>/dev/null
     # Kali's own sshd, if installed (Kali ARM images have openssh-server): ssh kali@172.16.42.1
@@ -117,10 +137,10 @@ else
 fi
 
 # --- shells over USB: telnet (network) and the ACM serial port ---------------------------------------------
-telnetd -l /bin/kali-shell -b 172.16.42.1
+telnetd -l /kali/kali-shell -b 172.16.42.1
 ( while true; do
       [ -e /dev/ttyGS0 ] || mdev -s
-      [ -e /dev/ttyGS0 ] && getty -n -l /bin/kali-shell 115200 ttyGS0 vt100
+      [ -e /dev/ttyGS0 ] && getty -n -l /kali/kali-shell 115200 ttyGS0 vt100
       sleep 2
   done ) &
 log "ready: ssh kali@172.16.42.1 | telnet 172.16.42.1 | serial /dev/ttyACM0"

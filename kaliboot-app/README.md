@@ -1,0 +1,25 @@
+# Kali Boot (Android app, Magisk root)
+
+A button in PixelOS that **reboots the Moto G60 (hanoip) into Kali Linux from the SD card**; rebooting from Kali
+returns to PixelOS. The PixelOS kernel and its drivers stay in use (no Android user space runs while Kali does).
+
+| Button | What runs (as root, `payload/kaliboot.sh`) |
+|---|---|
+| Install boot switch | back up the current boot partition to `/data/adb/kaliboot/boot-backup<slot>.img`; with Magisk's `magiskboot`: `mv init init.kaliboot-next`, add `init` = `switch-init` and `/kali/{busybox,kali-init,kali-shell,sd-usb}`; repack, write, read back and compare (on mismatch the backup is written back) |
+| Reboot to Kali Linux | check a Kali is on the SD card (`kali/kali.img` or an ext4 partition), create `/metadata/kaliboot/next`, reboot |
+| Status | slot, switch installed or not, backup, Kali found or not |
+| Uninstall | write the backup back |
+
+`switch-init` (PID 1): finds the `metadata` partition by GPT name, and if the flag is there **deletes it first**,
+then starts `kali-init` (= `kali-hanoip/init`: USB network 172.16.42.1, Kali chroot, SSH). Otherwise it puts the
+original init (magiskinit) back at `/init` and runs it, as magiskinit expects (it copies `/init` for its second
+stage). A Kali boot that fails therefore never repeats: the next restart is PixelOS. Tested off-device with arm64
+emulation: normal path, flag path, flag cleared.
+
+Remove the switch (Uninstall) before updating Magisk or PixelOS; install it again afterwards.
+
+## Build
+
+```
+SDK=<dir with build-tools/<ver>/ and platforms/android-35/android.jar> BUSYBOX=<static arm64 busybox> sh build.sh
+```
