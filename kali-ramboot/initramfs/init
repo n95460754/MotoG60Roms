@@ -83,6 +83,30 @@ debug_shell() {
 	while true; do sleep 3600; done
 }
 
+# ---------------------------------------------------------------- kernel modules
+# With boot header v3+ the bootloader prepends the phone's vendor_boot ramdisk,
+# so its drivers (USB, UFS, SD, ...) appear under /lib/modules. Load them.
+load_modules() {
+	MD=""
+	for d in /lib/modules /lib/modules/*/ /vendor/lib/modules; do
+		ls "$d"/*.ko >/dev/null 2>&1 && MD="$d" && break
+	done
+	[ -n "$MD" ] || { log "no kernel modules in ramdisk"; return; }
+	log "loading modules from $MD"
+	if [ -f "$MD/modules.load" ]; then
+		while read -r m; do
+			insmod "$MD/$(basename "$m")" 2>/dev/null
+		done < "$MD/modules.load"
+	fi
+	# a few passes for anything left (dependency order unknown)
+	for pass in 1 2 3; do
+		for m in "$MD"/*.ko; do insmod "$m" 2>/dev/null; done
+	done
+	log "modules loaded: $(wc -l < /proc/modules)"
+}
+load_modules
+sleep 2
+
 setup_usb && start_dhcp
 telnetd -p 23 -l /bin/sh
 log "telnet debug shell on $IP:23 (until Kali starts)"
