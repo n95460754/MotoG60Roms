@@ -70,10 +70,10 @@ index 3c20568..7044abf 100644
    return Status;
  }
 diff --git a/MdeModulePkg/Core/Dxe/Event/Event.c b/MdeModulePkg/Core/Dxe/Event/Event.c
-index 75189c3..330be25 100644
+index 75189c3..2d0d55f 100644
 --- a/MdeModulePkg/Core/Dxe/Event/Event.c
 +++ b/MdeModulePkg/Core/Dxe/Event/Event.c
-@@ -149,6 +149,125 @@ CoreInitializeEventServices (
+@@ -149,6 +149,165 @@ CoreInitializeEventServices (
                                   to dispatch
  
  **/
@@ -137,69 +137,109 @@ index 75189c3..330be25 100644
 +  return Out;
 +}
 +
++//
++// Image ranges are collected while the memory map is still live (first before-EBS notify): CoreHandleProtocol
++// records an open and may allocate, which must not happen once ExitBootServices has terminated the map.
++//
++typedef struct {
++  UINT64      Base;
++  UINT64      Size;
++  EFI_GUID    Guid;
++  BOOLEAN     HasGuid;
++} HANOIP_IMAGE_RANGE;
++STATIC HANOIP_IMAGE_RANGE  mHanoipImages[160];
++STATIC UINTN               mHanoipImageCount;
++STATIC BOOLEAN             mHanoipImagesTaken;
++
++STATIC
++VOID
++HanoipSnapshotImages (
++  VOID
++  )
++{
++  STATIC EFI_HANDLE          Handles[256];
++  UINTN                      Size, Count, Index;
++  EFI_LOADED_IMAGE_PROTOCOL  *Loaded;
++  EFI_DEVICE_PATH_PROTOCOL   *Node;
++  HANOIP_IMAGE_RANGE         *Range;
++
++  mHanoipImagesTaken = TRUE;
++  Size = sizeof (Handles);
++  if (EFI_ERROR (CoreLocateHandle (ByProtocol, &gEfiLoadedImageProtocolGuid, NULL, &Size, Handles))) { return; }
++  Count = Size / sizeof (EFI_HANDLE);
++  for (Index = 0; (Index < Count) && (mHanoipImageCount < ARRAY_SIZE (mHanoipImages)); Index++) {
++    if (EFI_ERROR (CoreHandleProtocol (Handles[Index], &gEfiLoadedImageProtocolGuid, (VOID **)&Loaded)) || (Loaded == NULL)) { continue; }
++    Range = &mHanoipImages[mHanoipImageCount++];
++    Range->Base = (UINT64)(UINTN)Loaded->ImageBase;
++    Range->Size = Loaded->ImageSize;
++    Range->HasGuid = FALSE;
++    for (Node = Loaded->FilePath; (Node != NULL) && (Node->Type != END_DEVICE_PATH_TYPE) && (DevicePathNodeLength (Node) >= 4);
++         Node = NextDevicePathNode (Node)) {
++      if ((Node->Type == MEDIA_DEVICE_PATH) && (Node->SubType == MEDIA_PIWG_FW_FILE_DP)) {
++        CopyGuid (&Range->Guid, &((MEDIA_FW_VOL_FILEPATH_DEVICE_PATH *)Node)->FvFileName);
++        Range->HasGuid = TRUE;
++        break;
++      }
++    }
++  }
++}
++
 +STATIC
 +VOID
 +HanoipDescribeNotify (
 +  IN IEVENT  *Event
 +  )
 +{
-+  STATIC EFI_HANDLE          Handles[256];
-+  CHAR8                      Text[64];
-+  CHAR8                      *Out;
-+  UINTN                      Size, Count, Index, Base;
-+  EFI_LOADED_IMAGE_PROTOCOL  *Loaded;
-+  EFI_DEVICE_PATH_PROTOCOL   *Node;
-+  EFI_GUID                   *Guid;
-+  UINT64                     Function;
++  CHAR8               Text[64];
++  CHAR8               *Out;
++  UINTN               Index;
++  UINT64              Function;
++  HANOIP_IMAGE_RANGE  *Owner;
++  BOOLEAN             Exit;
 +
++  Exit = CompareGuid (&Event->EventGroup, &gEfiEventExitBootServicesGuid);
++  // Protocol-database locks raise to TPL_NOTIFY: only take the snapshot from a notify at or below it.
++  if (!Exit && !mHanoipImagesTaken && (Event->NotifyTpl <= TPL_CALLBACK)) {
++    HanoipSnapshotImages ();
++  }
 +  Function = (UINT64)(UINTN)Event->NotifyFunction;
-+  Out = Text;
-+  Out = HanoipHex (Out, mHanoipLine, 2); *Out++ = ' ';
-+  *Out++ = CompareGuid (&Event->EventGroup, &gEfiEventExitBootServicesGuid) ? 'E' : 'B';
-+  Out = HanoipHex (Out, Event->NotifyTpl, 2); *Out++ = ' ';
-+  Guid = NULL;
-+  Base = 0;
-+  Size = sizeof (Handles);
-+  if (!EFI_ERROR (CoreLocateHandle (ByProtocol, &gEfiLoadedImageProtocolGuid, NULL, &Size, Handles))) {
-+    Count = Size / sizeof (EFI_HANDLE);
-+    for (Index = 0; Index < Count; Index++) {
-+      if (EFI_ERROR (CoreHandleProtocol (Handles[Index], &gEfiLoadedImageProtocolGuid, (VOID **)&Loaded))) { continue; }
-+      if ((Function < (UINT64)(UINTN)Loaded->ImageBase) || (Function - (UINT64)(UINTN)Loaded->ImageBase >= Loaded->ImageSize)) { continue; }
-+      Base = (UINTN)Loaded->ImageBase;
-+      for (Node = Loaded->FilePath; (Node != NULL) && (Node->Type != END_DEVICE_PATH_TYPE) && (DevicePathNodeLength (Node) >= 4);
-+           Node = NextDevicePathNode (Node)) {
-+        if ((Node->Type == MEDIA_DEVICE_PATH) && (Node->SubType == MEDIA_PIWG_FW_FILE_DP)) {
-+          Guid = &((MEDIA_FW_VOL_FILEPATH_DEVICE_PATH *)Node)->FvFileName;
-+          break;
-+        }
-+      }
++  Owner = NULL;
++  for (Index = 0; Index < mHanoipImageCount; Index++) {
++    if ((Function >= mHanoipImages[Index].Base) && (Function - mHanoipImages[Index].Base < mHanoipImages[Index].Size)) {
++      Owner = &mHanoipImages[Index];
 +      break;
 +    }
 +  }
-+  if (Base == 0) {
++  Out = Text;
++  Out = HanoipHex (Out, mHanoipLine, 2); *Out++ = ' ';
++  *Out++ = Exit ? 'E' : 'B';
++  Out = HanoipHex (Out, Event->NotifyTpl, 2); *Out++ = ' ';
++  if (Owner == NULL) {
 +    Out = HanoipHex (Out, Function, 10);
 +    *Out++ = ' '; *Out++ = 'N'; *Out++ = 'O'; *Out++ = ' '; *Out++ = 'I'; *Out++ = 'M'; *Out++ = 'G';
 +  } else {
 +    *Out++ = '+';
-+    Out = HanoipHex (Out, Function - Base, 5); *Out++ = ' ';
-+    if (Guid == NULL) {
++    Out = HanoipHex (Out, Function - Owner->Base, 5); *Out++ = ' ';
++    if (!Owner->HasGuid) {
 +      *Out++ = '?';
 +    } else {
-+      Out = HanoipHex (Out, Guid->Data1, 8); *Out++ = '-';
-+      Out = HanoipHex (Out, Guid->Data2, 4); *Out++ = '-';
-+      Out = HanoipHex (Out, Guid->Data3, 4); *Out++ = '-';
-+      Out = HanoipHex (Out, Guid->Data4[0], 2);
-+      Out = HanoipHex (Out, Guid->Data4[1], 2);
++      Out = HanoipHex (Out, Owner->Guid.Data1, 8); *Out++ = '-';
++      Out = HanoipHex (Out, Owner->Guid.Data2, 4); *Out++ = '-';
++      Out = HanoipHex (Out, Owner->Guid.Data3, 4); *Out++ = '-';
++      Out = HanoipHex (Out, Owner->Guid.Data4[0], 2);
++      Out = HanoipHex (Out, Owner->Guid.Data4[1], 2);
 +    }
 +  }
 +  *Out = 0;
-+  HanoipText (mHanoipLine++, Text);
++  // 55 lines fit between the top of the panel and the menu's squares; wrap instead of writing past the panel.
++  HanoipText (mHanoipLine % 36, Text);
++  mHanoipLine++;
 +}
 +
  VOID
  CoreDispatchEventNotifies (
    IN EFI_TPL  Priority
-@@ -191,6 +310,12 @@ CoreDispatchEventNotifies (
+@@ -191,6 +350,12 @@ CoreDispatchEventNotifies (
        }
      }
  

@@ -103,3 +103,29 @@ macOS on a PAC-less CPU through rewriting is new work.
   signatures on disk. Expect individual crashes to chase, one by one.
 * **dyld shared cache size.** It is several GiB and split into sub-caches; for the RAM-only build only the images the
   RAM root actually uses can be kept (see ram-only-boot.md).
+
+## Pre-boot scan of the payload kernel (Dec 2026, before XNU first ran on hanoip)
+
+Every MSR/MRS/SYS, barrier, hint and PSTATE write, plus the ARMv8.3+ instruction classes Cortex-A76/A55 lack
+(SHA3/SHA512/SM, FCMA, MOPS, BF16, I8MM, WFxT, MTE, SVE), was counted in the **reachable** code: the sections of
+the 79 fileset entries (kernel + 78 kexts). About 46 MB of `__TEXT_EXEC` belong to no entry: Apple kexts outside
+the profile's closure, copied but never linked or run; they hold the only `TLBI ...OS` / `TLBI RVAE1OS` (ARMv8.4)
+and most Apple IMPDEF register accesses, so they do not matter.
+
+Reachable and fixed by `pacfix rewrite --kernel` (new rules, tests in `test_pacfix.py`):
+
+| What | Where | Rewrite |
+|---|---|---|
+| `S3_5_C15_C2_6` (Apple IMPDEF, UNDEFINED here) | kernel x4, AppleARMWatchdogTimer x4 | MSR -> NOP, MRS -> `MOV Xt, XZR` |
+| `MSR ACTLR_EL1` (`set_aux_control`, Apple value; trappable by HCR_EL2.TACR) | kernel x1 | NOP |
+| `TLBI ...OS` / range (only in dead code today) | - | IS form / `TLBI VMALLE1IS` |
+
+Reachable and left alone: SHA512/SHA3 in Apple's corecrypto (274), FairPlayIOKit, EndpointSecurity and
+IO80211 - corecrypto picks them only when the commpage advertises them, and XNU derives that from
+`ID_AA64ISAR0_EL1` (here SHA2=1, SHA3=0: not advertised). "SVE"/"MOPS"/"FCMLA" hits in the kernel are bytes of
+strings and tables inside `__text`, not instructions. Barriers, hints (PAC/BTI hints are NOPs) and PSTATE writes
+(PAN, SPSel, DAIF) are all ARMv8.2.
+
+The generated ADT was checked against ArmCpu's expectations: `/arm-io` ranges is 24 bytes (0 -> 0x17000000,
+16 MiB), `/arm-io/intc` is `arm,gic-v3` with distributor 0x17a00000 and redistributors 0x17a60000 (stride
+0x20000); ArmCpu uses the virtual timer PPI 27 without a DT node.

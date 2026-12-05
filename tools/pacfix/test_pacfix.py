@@ -109,6 +109,23 @@ class Classify(unittest.TestCase):
         self.assertEqual(pacfix.classify(msr, kernel=True), ('pac-key-sysreg', pacfix.NOP))
         self.assertEqual(pacfix.classify(mrs, kernel=True), ('pac-key-sysreg', 0xAA1F03E2))
 
+    def test_kernel_apple_regs_actlr_tlbi(self):
+        """Kernel only: Apple S3_5_C15 registers, ACTLR_EL1 writes, ARMv8.4 TLBI OS/range (hanoip scan)."""
+        cases = [
+            (0xD53DF2C8, 'apple-impdef-sysreg', 0xAA1F03E8),   # mrs x8, S3_5_C15_C2_6 -> mov x8, xzr
+            (0xD51DF2C8, 'apple-impdef-sysreg', pacfix.NOP),   # msr S3_5_C15_C2_6, x8
+            (0xD5181020, 'actlr-write', pacfix.NOP),           # msr ACTLR_EL1, x0
+            (0xD5088128, 'tlbi-os', 0xD5088328),               # tlbi vae1os, x8 -> tlbi vae1is, x8
+            (0xD508811F, 'tlbi-os', 0xD508831F),               # tlbi vmalle1os -> tlbi vmalle1is
+            (0xD5088528, 'tlbi-range', 0xD508831F),            # tlbi rvae1os, x8 -> tlbi vmalle1is
+        ]
+        for insn, kind, new in cases:
+            self.assertEqual(pacfix.classify(insn, kernel=True), (kind, new), f'{insn:08x}')
+            self.assertEqual(pacfix.classify(insn), (None, None), f'{insn:08x} user space untouched')
+            self.assertEqual(pacfix.classify(new, kernel=True), (None, None), f'{new:08x} idempotent')
+        self.assertEqual(pacfix.classify(0xD5381020, kernel=True), (None, None))   # mrs x0, ACTLR_EL1 stays
+        self.assertEqual(pacfix.classify(0xD508831F, kernel=True), (None, None))   # tlbi vmalle1is stays
+
     def test_no_replacement_is_itself_flagged(self):
         """A rewritten instruction must never be rewritten again (idempotent)."""
         for _, _, new in VECTORS:

@@ -134,6 +134,26 @@ def classify(insn, kernel=False):
     if insn & 0xFFFFF0FF in (0xD503405F, 0xD503403F):                # MSR DIT/SSBS, #imm
         return 'dit/ssbs', NOP
 
+    # --- kernel only: Apple core registers and ARMv8.4 TLB maintenance ---------------------------
+    if kernel:
+        # S3_5_C15_* is Apple's implementation-defined register space (op1=5, CRn=15); Cortex-A76/A55 have
+        # nothing there (UNDEFINED). Writes become NOP, reads 0. Found reachable: S3_5_C15_C2_6 in the kernel
+        # and AppleARMWatchdogTimer.
+        if insn & 0xFFDFF000 == 0xD51DF000:
+            return 'apple-impdef-sysreg', (0xAA1F03E0 | rd) if insn & (1 << 21) else NOP
+        # MSR ACTLR_EL1: the value is meant for Apple cores, and a hypervisor may trap it (HCR_EL2.TACR).
+        if insn & 0xFFFFFFE0 == 0xD5181020:
+            return 'actlr-write', NOP
+        # TLBI ...OS (outer shareable) and TLBI range (FEAT_TLBIOS/TLBIRANGE, ARMv8.4) at EL1: UNDEFINED here.
+        # OS -> the IS form of the same operation (the whole SoC is one inner-shareable domain); range ->
+        # TLBI VMALLE1IS, a superset.
+        if insn & 0xFFFFF000 == 0xD5088000:                  # SYS #0, C8, C<m>, #op2
+            crm = (insn >> 8) & 0xF
+            if crm == 1:
+                return 'tlbi-os', (insn & ~0xF00) | 0x300
+            if crm in (2, 5, 6):
+                return 'tlbi-range', 0xD508831F
+
     # --- RCpc with immediate offset (FEAT_LRCPC2) ------------------------------------------------
     if insn & 0x3F200C00 == 0x19000000:
         size = insn >> 30

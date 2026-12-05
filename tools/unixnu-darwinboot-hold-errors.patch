@@ -1,5 +1,5 @@
 diff --git a/DarwinBootPkg/Driver/DarwinBoot.c b/DarwinBootPkg/Driver/DarwinBoot.c
-index 0d76d14..b2fc169 100644
+index 0d76d14..a5e5759 100644
 --- a/DarwinBootPkg/Driver/DarwinBoot.c
 +++ b/DarwinBootPkg/Driver/DarwinBoot.c
 @@ -492,6 +492,108 @@ RunEnd (EFI_MEMORY_DESCRIPTOR *Map, UINTN Size, UINTN Stride, UINT64 Start, UINT
@@ -268,21 +268,13 @@ index 0d76d14..b2fc169 100644
      }
      Print (L"DARWINBOOT: window head=0x%lx usable=0x%lx excluded ranges=%lu of %lu\n",
             HeadSize, Args->MemorySizeActual, (UINT64)ExcludedCount, (UINT64)ExcludedCapacity);
-@@ -1374,15 +1476,28 @@ Boot (
+@@ -1374,15 +1476,20 @@ Boot (
            READ_SYSREG (id_aa64mmfr0_el1) & 0xF, (((READ_SYSREG (id_aa64mmfr0_el1) >> 28) & 0xF) == 0xF) ? "NOT supported" : "supported"));
    DEBUG ((DEBUG_ERROR, "ID_AA64PFR0_EL1  0x%lx\n", READ_SYSREG (id_aa64pfr0_el1)));
    DEBUG ((DEBUG_ERROR, "\nExiting boot services. A green square in the bottom-right\ncorner marks the loader handoff before the kernel branch.\n"));
 +  MARK (0);
 +  HanoipArmEbsProbes (Video);
-+  {
-+    CHAR16  Who[80];
-+    HanoipOwner ((UINT64)(UINTN)gBS->ExitBootServices, Who, sizeof (Who));
-+    DiagDraw (Who, 4);
-+    HanoipOwner ((UINT64)(UINTN)gBS, Who, sizeof (Who));
-+    DiagDraw (Who, 6);
-+    HanoipOwner ((UINT64)(UINTN)gBS->AllocatePages, Who, sizeof (Who));
-+    DiagDraw (Who, 8);
-+  }
++  (VOID)HanoipOwner;   // test K answered: gBS->ExitBootServices is DxeCore's once KernelErrataPatcher is out
    for (Attempt = 0; Attempt < 3; Attempt++) {
      MapSize = Capacity;
      Status = gBS->GetMemoryMap (&MapSize, Map, &Key, &Stride, &Version);
@@ -298,7 +290,7 @@ index 0d76d14..b2fc169 100644
      if (InputsOffset != MAX_UINTN) {
        DarwinDescribeInputs (Map, &MapSize, Capacity, Stride, Address, WindowSize, Excluded != NULL, Inputs);
        if (ReleaseOutsidePayload) {
-@@ -1390,6 +1505,7 @@ Boot (
+@@ -1390,6 +1497,7 @@ Boot (
        }
        DarwinWriteInputs ((UINT8 *)(UINTN)(TreeAddress + InputsOffset), Inputs);
      }
@@ -306,7 +298,7 @@ index 0d76d14..b2fc169 100644
      if (OutsideOffset != MAX_UINTN) {
        {
          DARWIN_PHYS_RANGE  InputEx[DARWIN_INPUT_COUNT];
-@@ -1410,13 +1526,16 @@ Boot (
+@@ -1410,13 +1518,23 @@ Boot (
                           (UINT8 *)(UINTN)(TreeAddress + OutsideOffset), OutsideCapacity, &OutsideBytes);
        }
      }
@@ -318,13 +310,20 @@ index 0d76d14..b2fc169 100644
        CpuDeadLoop ();
      }
 +    MARK (4 + Attempt * 10);
++#ifdef HANOIP_SKIP_EBS
++    // Test N2 (hanoip bring-up): leave the firmware running instead of calling ExitBootServices, whose handlers
++    // did not return on hanoip; interrupts are masked here and XNU reprograms the GIC, timer and MMU itself.
++    __asm__ __volatile__ ("msr daifset, #15" ::: "memory");
++    Status = EFI_SUCCESS;
++#else
      Status = gBS->ExitBootServices (mImage, Key);
++#endif
      if (!EFI_ERROR (Status)) {
 +      MARK (5 + Attempt * 10);
        if (Excluded == NULL) {
          DarwinEnter (ArgsAddress, Address + Kernel.Entry - Kernel.Base, Address, WindowSize, Video[0], Video[2] * Video[4]);
          CpuDeadLoop ();
-@@ -1428,10 +1547,13 @@ Boot (
+@@ -1428,10 +1546,13 @@ Boot (
          if (DarwinRangeBase (Excluded, Index) > Cursor) { DarwinFlush (Cursor, DarwinRangeBase (Excluded, Index) - Cursor); }
          Cursor = DarwinRangeBase (Excluded, Index) + DarwinRangeSize (Excluded, Index);
        }
@@ -338,7 +337,7 @@ index 0d76d14..b2fc169 100644
      if (Status != EFI_INVALID_PARAMETER) { CpuDeadLoop (); }
    }
    CpuDeadLoop ();
-@@ -1450,8 +1572,60 @@ Fail:
+@@ -1450,8 +1571,60 @@ Fail:
    return Status;
  }
  
