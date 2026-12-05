@@ -155,3 +155,14 @@ A rescan of every executable segment of the 79 loaded fileset entries finds no P
 
 Next: S1 (normal boot, panic screen on), S2 (reset after the first `PE_init_platform`, which P2 never reached),
 S3 (reset after `console_init`).
+
+### Milestone: XNU reaches its console and panic screen on hanoip (Dec 2026)
+
+S1 (pacfix with `__KLD,__text`) got through `arm_init`, the VM, the console and into kext start-up, and drew
+the panic screen: `FIPS Kernel POST Failed (-2074)` @corecrypto_kext.c:365. -2074 = test 2 x 1000 + (-74):
+`CCPOST_INTEGRITY_ERROR`. The source-corecrypto bootstrap starts **Apple's** `com.apple.kec.corecrypto` when the
+collection has it; its POST hashes its own first `__text` (HMAC-SHA256, key one zero byte) against
+`__TEXT,__fips_hmacs`, and pacfix had rewritten that code. UniXNU's seal only covers the source kernel's own
+value. `tools/reseal-corecrypto-kext.py` (new `kernel_postprocess` step after pacfix) writes the HMAC of the
+rewritten code; checked first on the unmodified kernel (stored = computed, af83a7a9...). No self test is turned
+off. Next: T1.

@@ -89,6 +89,8 @@ panic_screen = true
 kernel_postprocess = [
   "python3 {device}/../tools/pacfix/pacfix.py rewrite {kernel} -o {kernel} --kernel",
   "python3 {device}/../tools/fix-fileset-subtype.py {kernel}",
+  # Apple's corecrypto checks an HMAC of its own __text (FIPS POST); pacfix changed that code (panic -2074 on hanoip).
+  "python3 {device}/../tools/reseal-corecrypto-kext.py {kernel}",
 ]
 # Kept short for the first boot. timebase-hz: macOS userspace expects Apple's 24 MHz timebase; the
 # Qualcomm counter runs at 19.2 MHz. armcpu-self-ipi: secondary cores get no IPIs without it.
