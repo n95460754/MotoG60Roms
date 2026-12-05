@@ -13,10 +13,13 @@ ROOT=$WORK/root
 MIRROR=https://kali.download/kali
 ROOTFS=https://kali.download/nethunter-images/current/rootfs/kali-nethunter-rootfs-minimal-arm64.tar.xz
 # Desktop on the phone screen (Xorg + touch through libinput) and, as a fallback, over VNC; SSH for the laptop.
+# GPS: gpsd fed by an Android NMEA forwarder app over UDP; Bluetooth tools for USB adapters; Kali's top-10 tools
+# (EXTRA_PACKAGES= to change them; the image must stay under 4 GiB for a FAT32 card).
 PACKAGES="xfce4 xfce4-terminal xfce4-whiskermenu-plugin thunar mousepad xserver-xorg-core xserver-xorg-input-libinput
 xserver-xorg-video-fbdev xinit x11-xserver-utils xinput dbus-x11 at-spi2-core tigervnc-standalone-server
 openssh-server sudo kali-defaults kali-menu fonts-dejavu-core network-manager iw wireless-tools wpasupplicant
-nano htop less"
+nano htop less gpsd gpsd-clients bluez bluez-tools usbutils pciutils net-tools iproute2 iputils-ping curl wget git
+${EXTRA_PACKAGES:-kali-tools-top10}"
 
 echo "== work dir $WORK"
 mkdir -p "$ROOT"

@@ -134,6 +134,8 @@ desktop-start)
         getent group aid_inet >/dev/null || groupadd -g 3003 aid_inet
         usermod -aG aid_inet kali; usermod -aG aid_inet root 2>/dev/null
         mkdir -p /run/dbus; [ -S /run/dbus/system_bus_socket ] || dbus-daemon --system --fork
+        # GPS: an Android NMEA forwarder app (e.g. "GPSd Forwarder") sends the phone GPS to UDP 127.0.0.1:6000.
+        if command -v gpsd >/dev/null && ! pgrep -x gpsd >/dev/null; then gpsd -n -G udp://127.0.0.1:6000; fi
         su - kali -c "mkdir -p ~/.vnc; vncserver -kill :1 >/dev/null 2>&1; rm -f /tmp/.X1-lock /tmp/.X11-unix/X1;
             vncserver :1 -geometry 1080x2340 -dpi 300 -localhost yes -SecurityTypes None --I-KNOW-THIS-IS-INSECURE \
             -xstartup /usr/bin/startxfce4"
