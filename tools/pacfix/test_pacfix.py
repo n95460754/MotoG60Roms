@@ -200,6 +200,19 @@ class Umbrella(unittest.TestCase):
         self.assertEqual(stats['retaa/retab'], 1)
         self.assertEqual(data[0x600:0x604], retab)
 
+    def test_unflagged_text_in_executable_segment_is_code(self):
+        """XNU's __KLD,__text has flags 0 but runs in arm_init (it stopped XNU on hanoip)."""
+        retab = struct.pack('<I', 0xD65F0FFF)
+        blob = bytearray(0x800)
+        blob[0x400:0x404] = retab            # __text without instruction attributes
+        blob[0x600:0x604] = retab            # __const: data, also without attributes
+        data = tiny_macho([('__text', 0x400, 0x100, 0), ('__const', 0x600, 0x100, 0)], blob)
+        ranges = pacfix.code_ranges(data)
+        self.assertEqual([r[0] for r in ranges], [0x400])
+        stats, _, _ = pacfix.patch(data, ranges)
+        self.assertEqual(stats['retaa/retab'], 1)
+        self.assertEqual(data[0x600:0x604], retab)
+
 
 TRAMPOLINE_ASM = r'''
     .section __TEXT,__text,regular,pure_instructions

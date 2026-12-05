@@ -248,8 +248,14 @@ def code_ranges(data, skipped=None):
     kernelcache's __PRELINK_TEXT,__text spans the prelinked kexts' headers, strings and constants. Bytes
     there that happen to look like PAC instructions must not be rewritten, so umbrellas are skipped
     (their names go to `skipped`)."""
-    sects = [i for i in walk(data) if i[0] == 'sect']
-    is_code = [bool(i[5] & (S_ATTR_PURE_INSTRUCTIONS | S_ATTR_SOME_INSTRUCTIONS)) for i in sects]
+    items = list(walk(data))
+    sects = [i for i in items if i[0] == 'sect']
+    # A __text section inside an executable segment is code even without the instruction attributes: XNU's
+    # __KLD,__text (OSRuntimeSignStructorsInSegment, run by arm_init) has flags 0 and kept RETAB/PACIA, which
+    # stopped XNU on hanoip (tests Q0/R1-R2).
+    executable = [(i[3], i[3] + i[2]) for i in items if i[0] == 'seg' and i[4] & 4]
+    is_code = [bool(i[5] & (S_ATTR_PURE_INSTRUCTIONS | S_ATTR_SOME_INSTRUCTIONS)) or
+               (i[3].endswith(',__text') and any(a <= i[4] < b for a, b in executable)) for i in sects]
     others = sorted((i[1], i[1] + i[2]) for i, c in zip(sects, is_code) if not c)
     out = {}
     for item, c in zip(sects, is_code):

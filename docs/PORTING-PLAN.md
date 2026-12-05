@@ -145,3 +145,13 @@ for this kernel. Next:
 | R2 | after `kernel_collection_adjust_mh_addrs` |
 | R3 | after `OSRuntimeSignStructorsInFileset` |
 | R4 | at the call of `static_if_init`, before it (immediate reset) |
+
+Result: **R1 and R2 restarted, R3 froze** - the stop is `OSRuntimeSignStructorsInFileset`. Cause found in the
+disassembly: its helper `OSRuntimeSignStructorsInSegment` lives in `__KLD,__text`, a section in an executable
+segment whose flags are 0 (no S_ATTR_*_INSTRUCTIONS). pacfix took code from those flags only, so the section kept
+its PAC instructions (`xpaci`, `pacia`, and `retab`, UNDEFINED on A76). pacfix now also treats a `__text` section
+in an executable segment as code: 205 more rewrites in `__KLD` (blra 60, bra 3, pac/aut 71, retab 7, xpac 64).
+A rescan of every executable segment of the 79 loaded fileset entries finds no PAC instruction left.
+
+Next: S1 (normal boot, panic screen on), S2 (reset after the first `PE_init_platform`, which P2 never reached),
+S3 (reset after `console_init`).
