@@ -15,6 +15,8 @@ if [ "$MODE" = stop ]; then
     exit 0
 fi
 
+# The host name must resolve for vncserver and X session tools.
+grep -q " $(hostname)" /etc/hosts 2>/dev/null || printf '127.0.0.1 localhost\n127.0.1.1 %s\n::1 localhost ip6-localhost\n' "$(hostname)" > /etc/hosts
 # System D-Bus for XFCE (no systemd here).
 mkdir -p /run/dbus
 [ -S /run/dbus/system_bus_socket ] || dbus-daemon --system --fork

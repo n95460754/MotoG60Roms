@@ -2,6 +2,9 @@ package org.hanoip.kaliboot;
 
 import android.app.Activity;
 import android.app.AlertDialog;
+import android.content.ActivityNotFoundException;
+import android.content.Intent;
+import android.net.Uri;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.os.Bundle;
@@ -47,6 +50,12 @@ public class MainActivity extends Activity {
         title.setTypeface(Typeface.DEFAULT_BOLD);
         root.addView(title);
 
+        Button desktop = button("KALI DESKTOP ON THIS SCREEN", Color.rgb(30, 140, 90));
+        desktop.setOnClickListener(v -> run("desktop-start", this::openViewer));
+        root.addView(desktop);
+        Button stop = button("Stop Kali desktop", Color.rgb(60, 64, 72));
+        stop.setOnClickListener(v -> run("desktop-stop"));
+        root.addView(stop);
         Button reboot = button("REBOOT TO KALI LINUX", Color.rgb(54, 125, 230));
         reboot.setOnClickListener(v -> confirm("Reboot into Kali Linux from the SD card?\n\n"
                 + "Back to PixelOS: run reboot-android in Kali, or hold Power.", "reboot-kali"));
@@ -125,7 +134,23 @@ public class MainActivity extends Activity {
         });
     }
 
+    /** Kali's desktop (VNC on 127.0.0.1:5901) in a VNC app, full screen with touch: AVNC (F-Droid) or any viewer. */
+    private void openViewer() {
+        ui.post(() -> {
+            try {
+                startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse("vnc://127.0.0.1:5901")));
+            } catch (ActivityNotFoundException e) {
+                append("No VNC viewer app installed. Install AVNC (F-Droid) or bVNC, then press the button again,\n"
+                        + "or connect it by hand to 127.0.0.1 port 5901 (no password).\n");
+            }
+        });
+    }
+
     private void run(String command) {
+        run(command, null);
+    }
+
+    private void run(String command, Runnable onSuccess) {
         if (busy) {
             append("(busy, wait)\n");
             return;
@@ -146,6 +171,8 @@ public class MainActivity extends Activity {
                 int code = p.waitFor();
                 if (code != 0) {
                     append("(exit " + code + ")\n");
+                } else if (onSuccess != null) {
+                    onSuccess.run();
                 }
             } catch (Exception e) {
                 append("Root not available (is Magisk installed and access granted?): " + e + "\n");

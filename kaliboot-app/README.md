@@ -7,6 +7,8 @@ returns to PixelOS. The PixelOS kernel and its drivers stay in use (no Android u
 |---|---|
 | Install boot switch | back up the current boot partition to `/data/adb/kaliboot/boot-backup<slot>.img`; with Magisk's `magiskboot`: `mv init init.kaliboot-next`, add `init` = `switch-init` and `/kali/{busybox,kali-init,kali-shell,sd-usb}`; repack, write, read back and compare (on mismatch the backup is written back) |
 | Reboot to Kali Linux | check a Kali is on the SD card (`kali/kali.img` or an ext4 partition), create `/metadata/kaliboot/next`, reboot |
+| Kali desktop on this screen | Kali from the SD card **while PixelOS runs** (chroot): XFCE in TigerVNC on 127.0.0.1:5901 (local only, no password), opened full screen with touch in a VNC app (AVNC from F-Droid, `vnc://` link). PixelOS keeps screen, touch, Wi-Fi, sound. Tested in an emulated copy of kali.img: Xtigervnc, xfce4-session, xfwm4, panel, desktop up, port 5901 open |
+| Stop Kali desktop | stop VNC and every process in the chroot, unmount |
 | Status | slot, switch installed or not, backup, Kali found or not |
 | Uninstall | write the backup back |
 

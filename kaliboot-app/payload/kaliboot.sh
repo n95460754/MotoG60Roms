@@ -101,6 +101,57 @@ uninstall)
     rm -f /metadata/kaliboot/next
     say "original boot image written back to $BOOT"
     ;;
+desktop-start)
+    # Kali from the SD card while PixelOS runs: PixelOS keeps the screen, touch, Wi-Fi and sound; Kali's XFCE
+    # desktop runs in a VNC server on 127.0.0.1:5901 (local only, no password) and a VNC app shows it full screen.
+    K=/data/local/kali-sd
+    if grep -q " $K " /proc/mounts && pgrep -f "Xtigervnc :1" >/dev/null; then say "Kali desktop already running"; exit 0; fi
+    where=$(kali_on_sd) || fail "no Kali on the SD card (kali/kali.img or an ext4 partition with Kali)"
+    say "Kali: $where"
+    mkdir -p $K
+    if ! grep -q " $K " /proc/mounts; then
+        case "$where" in
+            image*) mount -t ext4 -o loop,rw,noatime "${where#image }" $K || fail "cannot mount ${where#image }" ;;
+            partition*) mount -t ext4 -o rw,noatime "${where#partition }" $K || fail "cannot mount ${where#partition }" ;;
+        esac
+    fi
+    for d in proc sys dev dev/pts run tmp media/sdcard; do mkdir -p $K/$d; done
+    grep -q " $K/proc " /proc/mounts || mount -t proc proc $K/proc
+    grep -q " $K/sys " /proc/mounts || mount -t sysfs sysfs $K/sys
+    grep -q " $K/dev " /proc/mounts || mount -o bind /dev $K/dev
+    grep -q " $K/dev/pts " /proc/mounts || mount -t devpts -o gid=5,mode=620,newinstance,ptmxmode=0666 devpts $K/dev/pts
+    grep -q " $K/run " /proc/mounts || mount -t tmpfs -o mode=0755 run $K/run
+    grep -q " $K/tmp " /proc/mounts || mount -t tmpfs -o mode=1777 tmp $K/tmp
+    mkdir -p $K/dev/shm && { grep -q " $K/dev/shm " /proc/mounts || mount -t tmpfs -o mode=1777 shm $K/dev/shm; }
+    # The SD card's Android storage (DCIM, Download...) inside Kali, as in the native boot.
+    sd=$(ls -d /mnt/media_rw/*/ 2>/dev/null | head -n1)
+    [ -n "$sd" ] && { grep -q " $K/media/sdcard " /proc/mounts || mount -o bind "$sd" $K/media/sdcard; }
+    printf 'nameserver 1.1.1.1\nnameserver 8.8.8.8\n' > $K/etc/resolv.conf
+    # vncserver needs the host name to resolve (it refuses to start otherwise; found in an emulated test).
+    printf '127.0.0.1 localhost\n127.0.1.1 %s\n::1 localhost ip6-localhost\n' "$(hostname)" > $K/etc/hosts
+    # Android's network: allow Kali's processes to use sockets (Android restricts them to group inet, 3003).
+    chroot $K /usr/bin/env -i PATH=/usr/sbin:/usr/bin:/sbin:/bin sh -c '
+        getent group aid_inet >/dev/null || groupadd -g 3003 aid_inet
+        usermod -aG aid_inet kali; usermod -aG aid_inet root 2>/dev/null
+        mkdir -p /run/dbus; [ -S /run/dbus/system_bus_socket ] || dbus-daemon --system --fork
+        su - kali -c "mkdir -p ~/.vnc; vncserver -kill :1 >/dev/null 2>&1; rm -f /tmp/.X1-lock /tmp/.X11-unix/X1;
+            vncserver :1 -geometry 1080x2340 -dpi 300 -localhost yes -SecurityTypes None --I-KNOW-THIS-IS-INSECURE \
+            -xstartup /usr/bin/startxfce4"
+    ' || fail "VNC desktop did not start (see Kali's ~/.vnc/*.log)"
+    say "Kali desktop running: vnc://127.0.0.1:5901"
+    ;;
+desktop-stop)
+    K=/data/local/kali-sd
+    if grep -q " $K " /proc/mounts; then
+        chroot $K /usr/bin/env -i PATH=/usr/sbin:/usr/bin:/sbin:/bin su - kali -c "vncserver -kill :1" 2>/dev/null
+        for p in $(ls /proc | grep -E '^[0-9]+$'); do
+            [ "$(readlink /proc/$p/root 2>/dev/null)" = "$K" ] && kill "$p" 2>/dev/null
+        done
+        sleep 2
+        for m in media/sdcard dev/shm dev/pts dev tmp run sys proc ""; do umount "$K/$m" 2>/dev/null || umount -l "$K/$m" 2>/dev/null; done
+    fi
+    say "Kali desktop stopped"
+    ;;
 *)
     fail "unknown command $CMD"
     ;;
