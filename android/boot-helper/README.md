@@ -22,10 +22,11 @@ A second Android phone with a USB OTG cable and `fastboot` may do instead. Not t
 | --- | --- |
 | `test/run.sh`: the app in Robolectric with a stand-in for `su` | 18 of 18 |
 | On a phone, 1.4 on PixelOS 17.0-20261125 | the check works, and rightly locked the start: 1.4 had no module for it. |
-| On the same phone, 1.5, start pressed | the phone restarted and PixelOS came back, not HakiOS. The cause is **not known yet** |
+| On the same phone, 1.5, start pressed | the phone restarted and PixelOS came back, not HakiOS. The report of 1.6 showed the cause: [a NULL pointer in the module](../kexec/README.md) |
+| 1.7, with that corrected | **not tried** on a phone |
 
 `build.sh` builds it. It needs `stage2.img` from `tools/make_image.sh` and the module from
 `../kexec/build_kernel.sh`.
 Inside: that image ([kernel, its source and licences](../../build/kernel-hanoip/README.md), U-Boot from `uefi/u-boot`, GPL-2.0) the module and `hakios-start` (GPL-2.0, `../kexec`, linked with glibc, LGPL-2.1).
 `boot-helper.apk` is signed with a key that is not kept: a later version may ask to remove this one first.
-SHA-256: `3390e70307455293ac8dbeea296377e8f692c49e96f0777977fa5db274c364f9`
+SHA-256: `a23011e1dd4139f26733109acc937d770a9cdf929fc3b2d09a47fbaa89370ad5`

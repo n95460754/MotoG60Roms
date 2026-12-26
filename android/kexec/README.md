@@ -42,7 +42,7 @@ functions. `/proc/config.gz` of these ROMs is not their real configuration.
 | `test/plan_test.sh`: where it all goes, with the phone's device tree | 10 of 10 |
 | `test/freeze_test.sh`: the page tables for the screen, in a model, module and patch | 21 of 21 each |
 | The part of `module/jump.S` that exchanges the screen's memory | **read only, not run** |
-| On a phone | root, model and battery pass the app's check; the first try of the jump ended in PixelOS again, cause **not known yet** |
+| On a phone | root, model and battery pass the app's check; the picture was accepted; then the module crashed the old kernel before the jump (`iommu_get_domain_for_dev(NULL)`: the display's `get_dev()` is NULL on this kernel) and PixelOS came back. Corrected, **not tried again** |
 
 With `ROM=1` the way ends at the loader because QEMU then has nobody to answer the loader's HVC calls. The twins have a serial port
 more, and `hvc` for `smc` in `scm.c`, since QEMU has no secure world.

@@ -280,12 +280,14 @@ static int keep_screen(void)
 	if (splash.lo + size > tables_to)
 		goto out;
 	aspace = f_aspace(ddev, MSM_SMMU_DOMAIN_UNSECURE);
-	if (IS_ERR_OR_NULL(aspace) || !aspace->mmu || !aspace->mmu->funcs->get_dev)
+	if (IS_ERR_OR_NULL(aspace) || !ddev->dev || !ddev->dev->iommu_group)
 		goto out;
-	domain = iommu_get_domain_for_dev(aspace->mmu->funcs->get_dev(aspace->mmu));
+	/* this address space hangs on the display itself: its mmu->funcs->get_dev() is NULL (msm_smmu_device_create()) */
+	domain = iommu_get_domain_for_dev(ddev->dev);
 	if (!domain || !domain->ops->enable_config_clocks)
 		goto out;
 	iova = f_fb_iova(fb, aspace, 0);
+	pr_emerg("picture at %#llx\n", iova);
 
 	/* where its registers are: as arm-smmu.c finds it */
 	r = -ENODEV;
@@ -305,6 +307,7 @@ static int keep_screen(void)
 	last->bank = resource_size(&smmu) / 2 + ((u64)bank << shift);
 	if (last->bank + 0x1000 > resource_size(&smmu))
 		goto out;
+	pr_emerg("reading context bank %d\n", bank);
 	now = readq_relaxed(regs + last->bank + 0x20);
 	r = -EPERM;
 	if ((now ^ ttbr0) & FREEZE_OA)
@@ -326,7 +329,7 @@ out:
 	drm_modeset_unlock_all(ddev);
 	if (regs)
 		iounmap(regs);
-	pr_info("%d screens, %d planes, context bank %d: %d\n", crtcs, planes, bank, r);
+	pr_emerg("%d screens, %d planes, context bank %d: %d\n", crtcs, planes, bank, r);
 	return r;
 }
 
@@ -371,12 +374,14 @@ static int jump(bool screen)
 	f_flush(pte, PAGE_SIZE);
 	go = (void *)(uintptr_t)virt_to_phys(code);
 
+	pr_emerg("drivers off\n");
 	f_restart_prepare(NULL);
 	f_migrate();
 	f_hotplug_enable();
 	pr_emerg("jumping\n");
 	f_machine_shutdown();
 	BUG_ON(num_online_cpus() > 1);
+	pr_emerg("one processor left, watchdog %s\n", watchdog ? "off" : "not found");
 	local_irq_disable();
 	if (watchdog) {
 		writel(0, watchdog + 8);
