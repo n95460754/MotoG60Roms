@@ -157,5 +157,8 @@ the drivers above among them. Its first run found a missing include in the brigh
 It leaves out 21 files that need the real build, `loader_return.c` among them, which `0004` changes, and 22 C++ files. It
 links nothing.
 
-Left: build the whole kernel with them (`kernel/build.sh`). Then stage by
+`kernel/build.sh`, the same day: exit 0, all of them in the kernel ([the build](../build/kernel-hanoip/README.md)), which starts in
+QEMU. `kernel/verify.sh` fails on `0006-bsd-process.patch`, as it does on HakiOS untouched.
+
+Left: stage by
 stage on the phone.

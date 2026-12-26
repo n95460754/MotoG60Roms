@@ -8,19 +8,19 @@ in QEMU, on QEMU's hardware, not on the Moto G60's.
 
 | Part | Status | Evidence |
 | --- | --- | --- |
-| Kernel compilation | **Builds**, with this board in it | `kernel/build.sh` exit 0; "Motorola Moto G60" is in the binary |
+| Kernel compilation | **Builds**, with this board and all its drivers in it; runs in the emulator | [the build](build/kernel-hanoip/README.md) |
 | UEFI (U-Boot) | **Builds** for hanoip; not run on the phone | `uefi/u-boot/build.sh` from nothing, exit 0 |
 | UEFI loader | **Builds**, has this board; starts the kernel in the emulator | [log](docs/logs/qemu-chain-2026-12-26.log) |
 | CPU initialization | Emulator only (2 cores) | same log |
 | Memory | Emulator only; hanoip's 22 fixed carve-outs checked against U-Boot's tree | `tools/check_reservations.py` |
 | Display | Not tested. Expected from the bootloader's framebuffer | needs the phone |
-| Touchscreen | Driver **written**, protocol tested with a model of the chip; passes the compiler's check, not built into a kernel, not run on the phone | [drivers](docs/DRIVERS.md) |
+| Touchscreen | Driver **written**, protocol tested with a model of the chip; built into the kernel, not run on the phone | [drivers](docs/DRIVERS.md) |
 | GPU | Not tested, off | |
 | Storage | Not tested, off on purpose | |
-| Audio, vibration, flashlight | Drivers written, pass the compiler's check, not run ([docs/DRIVERS.md](docs/DRIVERS.md)), off | |
-| Brightness, battery | Drivers written or changed for this phone, tested with models, pass the compiler's check; not run, off | [drivers](docs/DRIVERS.md) |
-| Wi-Fi, Bluetooth | Set up for this phone's wiring and memory, passes the compiler's check; not run, off | [drivers](docs/DRIVERS.md) |
-| Camera | Only a driver that finds the sensors: **no pictures**. Passes the compiler's check, not run, off | [drivers](docs/DRIVERS.md) |
+| Audio, vibration, flashlight | Drivers written, built into the kernel, not run ([docs/DRIVERS.md](docs/DRIVERS.md)), off | |
+| Brightness, battery | Drivers written or changed for this phone, tested with models, built into the kernel; not run, off | [drivers](docs/DRIVERS.md) |
+| Wi-Fi, Bluetooth | Set up for this phone's wiring and memory, built into the kernel; not run, off | [drivers](docs/DRIVERS.md) |
+| Camera | Only a driver that finds the sensors: **no pictures**. Built into the kernel, not run, off | [drivers](docs/DRIVERS.md) |
 | Darwin user space | Emulator only: HakiOS's own test `/sbin/launchd`, not Apple's | same log |
 | Home screen | Not reached | |
 
@@ -40,9 +40,10 @@ in QEMU, on QEMU's hardware, not on the Moto G60's.
 | `device/hanoip/` | HakiOS device package: `board.dts`, `soc.dtsi` |
 | `drivers/touch/` | Touch driver for the Ilitek ILI7807S |
 | `patches/kernel/` | For the Pixel 4a kernel tree: the touch driver registered, hanoip's memory addresses |
+| `build/kernel-hanoip/` | The built kernel, its checksums, source and licences |
 | `uefi/u-boot/` | U-Boot for hanoip: device tree, configuration, a fix for boot header version 3, `build.sh` |
 | `tools/` | Device tree extraction and merging, the boot image packer, the reservations check |
 | `tests/chain_test.sh` | U-Boot, loader, kernel and user space started one from the other in QEMU |
 
-Nothing here flashes, erases or unlocks a phone. No file of Apple's, Motorola's or Qualcomm's is in this repository; do not
-commit any.
+Nothing here flashes, erases or unlocks a phone. No file of Apple's, Motorola's or Qualcomm's firmware is in this repository; do not
+commit any. The built kernel is made from Apple's published source, under its licence.
