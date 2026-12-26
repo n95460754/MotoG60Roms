@@ -55,7 +55,7 @@ In Android, with root (`adb root` or `su`), read the facts the ROM's files canno
 These hold serial numbers and addresses: do not publish them unedited. In the bootloader (`adb reboot bootloader`):
 
     fastboot getvar product          # hanoip (confirmed on the phone, 26 December 2026)
-    fastboot getvar unlocked         # must be yes to go on
+    fastboot getvar unlocked         # must be yes to go on (yes on the test phone, 26 December 2026)
 
 Run `tools/check_reservations.py live.dtb ...` before stage 1. A FAIL means: do not go on.
 
