@@ -61,7 +61,7 @@ public final class MainActivity extends Activity {
             if (c.ready) {
                 try {
                     unpack("hakios-start");
-                    unpack("stage0.img");
+                    unpack("stage2.img");
                     c.kexec(Root.run(Check.kexecCheck(dir)));
                 } catch (IOException e) {
                     c.kexec(new Root.Result(-1, e.toString()));

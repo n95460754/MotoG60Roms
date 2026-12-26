@@ -59,7 +59,7 @@ This loads U-Boot into memory only. If it works, the screen says "HakiOS: waitin
 | `drivers/` | This phone's drivers: touch, vibration, speaker, brightness, battery, camera, microphone, GPU speeds |
 | `patches/kernel/` | What changes in the Pixel 4a's HakiOS, which this port starts from |
 | `uefi/u-boot/` | U-Boot for this phone, with its build script |
-| [`android/boot-helper/`](android/boot-helper/README.md) | App that checks the phone, then starts U-Boot itself (only with a kernel with kexec) or restarts in the bootloader |
+| [`android/boot-helper/`](android/boot-helper/README.md) | App that checks the phone, then starts HakiOS itself (only with a kernel with kexec) or restarts in the bootloader |
 | [`android/kexec/`](android/kexec/README.md) | PixelOS's kernel with kexec, as patch and build script, and the program that jumps. Works in QEMU, never tried on a phone |
 | `tests/`, `tools/` | Tests that need no phone, and the tools that make the images |
 

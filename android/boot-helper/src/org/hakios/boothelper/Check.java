@@ -15,16 +15,16 @@ final class Check {
     /** ../kexec/hakios-start.c. The files are the app's own, in dir; the log of an earlier start is shown again. */
     static String kexecCheck(String dir) {
         return "cd '" + dir + "' && chmod 700 hakios-start && { [ ! -s start.log ] || { echo LOG; tail -n 5 start.log; echo END; }; "
-                + "./hakios-start check stage0.img; }";
+                + "./hakios-start check stage2.img; }";
     }
 
     static String kexecGo(String dir) {
-        return "cd '" + dir + "' && ./hakios-start go stage0.img > start.log 2>&1 < /dev/null";
+        return "cd '" + dir + "' && ./hakios-start go stage2.img > start.log 2>&1 < /dev/null";
     }
 
     final List<String> lines = new ArrayList<>();
     boolean ready = true;
-    /** This phone can start U-Boot by itself. */
+    /** This phone can start HakiOS by itself. */
     boolean start;
 
     static Check of(Root.Result root, int battery, boolean charging) {

@@ -13,8 +13,8 @@ cat > "$FAKE/bin/su" <<'SU'
 case $2 in
 "/system/bin/reboot bootloader") echo REBOOT >> "$FAKE/log" ;;
 *reboot*) echo BAD >> "$FAKE/log"; exit 9 ;;
-*"hakios-start go stage0.img"*) echo START >> "$FAKE/log" ;;
-*"hakios-start check stage0.img"*) echo LOOK >> "$FAKE/log"; exec sh -c "$(printf %s "$2" | sed "s|./hakios-start check|$FAKE/kexec|")" ;;
+*"hakios-start go stage2.img"*) echo START >> "$FAKE/log" ;;
+*"hakios-start check stage2.img"*) echo LOOK >> "$FAKE/log"; exec sh -c "$(printf %s "$2" | sed "s|./hakios-start check|$FAKE/kexec|")" ;;
 *) echo LOOK >> "$FAKE/log"; exec sh -c "$2" ;;
 esac
 SU

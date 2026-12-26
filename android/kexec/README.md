@@ -45,14 +45,15 @@ Read [TESTING](../../docs/TESTING.md) first. The owner agrees, an adult is there
 1. `fastboot boot stage0.img` works and shows U-Boot's text. If not, stop: kexec cannot do better.
 2. `fastboot boot` the patched `kexec-boot.img`. **This is a whole Android with the phone's own data**, not a small test like
    stage 0: a fault in the kernel can damage the data. Look at Wi-Fi, calls, camera and sound. A restart brings the old kernel back.
-3. In the app: check, then start.
+3. `fastboot boot stage2.img` from a computer: U-Boot, loader and kernel without the jump. Note the last line on the screen.
+4. In the app: check, then start. It should get as far as step 3 did.
 
-Without a computer it only works once this kernel is in the boot partition. That is the owner's decision, after steps 1 to 3, and
+Without a computer it only works once this kernel is in the boot partition. That is the owner's decision, after steps 1 to 4, and
 nothing here does it.
 
 ## What may go wrong
 
 - A black screen. The picture that Android's display driver must accept has been checked by reading its source only.
 - A restart or a freeze: memory that Android lent to the modem or the secure world is unknown to U-Boot. Hold the power button.
-- U-Boot's USB may be dead: Android switches its power off when no cable is in. The app's image waits for exactly that USB, so
-  U-Boot's text on the screen is all this first test can show.
+- U-Boot's USB may be dead: Android switches its power off when no cable is in. Then nothing can be typed into HakiOS, only
+  its text can be read.
