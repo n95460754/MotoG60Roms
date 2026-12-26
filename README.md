@@ -13,7 +13,7 @@ Apple's open source XNU kernel and [HakiOS](https://github.com/oosexgang/hakios-
 | 1. Study the phone, collect its hardware values | ✅ done |
 | 2. Build U-Boot, the loader and the kernel | ✅ done |
 | 3. Start them one from the other in an emulator | ✅ done ([log](docs/logs/qemu-chain-2026-12-26.log), from the build before the newest drivers) |
-| 4. Write this phone's drivers and build them into the kernel | ✅ done, except pictures from the camera and the GPU |
+| 4. Write this phone's drivers and build them into the kernel | ✅ done, except pictures from the camera and drawing with the GPU |
 | 5. **Start U-Boot on a real phone** (`stage0.img`) | ⏳ next |
 | 6. Start the kernel on a real phone | waiting for 5 |
 | 7. Switch the drivers on, one at a time | waiting for 6 |
@@ -31,7 +31,7 @@ Every driver is switched off until its own test passes on the phone.
 | Camera | Can only ask the four sensors who they are: **no pictures** |
 | Headphone jack, microphone | Driver in the kernel. Not tested on the phone |
 | Sensors (motion, light, proximity, compass) | Set up for this phone. Need settings files from your own phone. Not tested |
-| GPU | Not done |
+| GPU | Driver in the kernel, set up for this phone. Needs firmware from your own phone. Not tested, and iOS does **not draw** with it yet |
 | Storage | Off on purpose, so that Android is not touched |
 
 More about each: [docs/DRIVERS.md](docs/DRIVERS.md).
@@ -56,7 +56,7 @@ This loads U-Boot into memory only. If it works, the screen says "HakiOS: waitin
 | `stage0.img` | The first test: U-Boot alone, without HakiOS |
 | [`build/kernel-hanoip/`](build/kernel-hanoip/README.md) | The built kernel. Not a file to flash or start by itself |
 | `device/hanoip/` | The phone described for HakiOS: `board.dts`, `soc.dtsi` |
-| `drivers/` | This phone's drivers: touch, vibration, speaker, brightness, battery, camera, microphone |
+| `drivers/` | This phone's drivers: touch, vibration, speaker, brightness, battery, camera, microphone, GPU speeds |
 | `patches/kernel/` | What changes in the Pixel 4a's HakiOS, which this port starts from |
 | `uefi/u-boot/` | U-Boot for this phone, with its build script |
 | `tests/`, `tools/` | Tests that need no phone, and the tools that make the images |

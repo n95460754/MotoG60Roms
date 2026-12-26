@@ -101,5 +101,5 @@ A feature goes into `features` in `device/hanoip/board.dts` only after its own t
 | 14 | Headphone jack | after the speaker: `adsp=9 jack=1`. Plug headphones in **at arm's length, not in the ears**, quiet sound first; `sysctl kern.hakios.jack_log` says what was seen | driver changed for this phone, built into the kernel |
 | 15 | Microphone | `adsp=9 mic=1` (the path is set up and read back, nothing is recorded), then `mic=2` and a recording | driver written, built into the kernel |
 | 16 | Sensors | `tools/collect-sensor-files.sh`, then `adsp=4 sns=1` (a list), then `adsp=9 fastrpc=1 sns=2`: turn the phone, cover the light sensor | set up, built into the kernel |
-| 17 | GPU | by itself | to port |
+| 17 | GPU | `tools/collect-gpu-files.sh`, then one step at a time: `adreno=3` only reads, `adreno=10` powers half of it and tries its memory, `adreno=12` asks TrustZone, `adreno=21` runs all and switches it off again; `gpu=1` last, at 565 MHz. Watch the heat | driver changed for this phone, built into the kernel |
 | Last | Storage | read only first; ask the owner before any write | off |

@@ -62,7 +62,7 @@ command fails exactly so and the fixed one boots.
 | Backlight | PM6150L WLED | Driver written, not yet run: [DRIVERS.md](DRIVERS.md) |
 | Touch | Ilitek on SPI, firmware sent by the host at each start | Driver written, not yet run: [DRIVERS.md](DRIVERS.md) |
 | Speaker | Awinic aw882xx at I2C 0x34 | A relative exists (`aw88261`; `sweet` has Awinic): adapt |
-| GPU | Adreno 618 | In the `sunfish` and `sweet` ports: reuse |
+| GPU | Adreno 618 | Reused from the `sunfish` port, with this phone's memory and speeds |
 | Wi-Fi, Bluetooth | WCN3990 | In the `sunfish` port: reuse with this phone's memory addresses: [DRIVERS.md](DRIVERS.md) |
 | Storage | UFS | Exists. Stays off until everything before it works |
 | Battery, charging | PM6150 | `battery-pm6150` of the `sunfish` port with this phone's cell: not yet run |

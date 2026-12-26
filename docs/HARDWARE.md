@@ -46,6 +46,19 @@ The "osm" register layout is taken from the Pixel 4a port's report on the same S
 - `mic { codec-reset = 29 }`: no source found. Removed.
 - The panel was named as the "simulator" one.
 
+## GPU speeds
+
+From `qcom,gpu-pwrlevel-bins`, the same in EVT1, DVT1 and DVT2; the number is in the fuses (0x41a0 from 0x780000, 8 bits from bit 21).
+
+| Number | Fastest |
+| --- | --- |
+| 0, 172 | 825 MHz |
+| 167 | 800 MHz |
+| 146 | 700 MHz |
+| 128 | 610 MHz |
+
+Voltage levels: `gpucc-sdmmagpie.c` in Motorola's kernel. Memory for the signed firmware: `gpu_region@97715000`, 0x2000.
+
 ## Memory
 
 `tools/check_reservations.py` holds U-Boot's tree against the phone's 22 fixed regions; all three revisions pass. Two differ from

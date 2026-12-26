@@ -1,0 +1,108 @@
+diff --git a/Documentation/boot-args.md b/Documentation/boot-args.md
+index ef3081f..59ea612 100644
+--- a/Documentation/boot-args.md
++++ b/Documentation/boot-args.md
+@@ -50,7 +50,7 @@ beside the code, so the file named in each heading has the full explanation.
+ | `adreno_only` | adreno_only=K step K alone |
+ | `adreno_pause` | adreno_pause=MS how long the newest step waits after announcing a group of accesses, so that the line reaches the persistent / USB log before a possible reset (default 1500) |
+ | `adreno_skip` | ran there: adreno=21 adreno_keep=1 adreno_pause=0 adreno_zap_fresh=1 adreno_skip=4096 adreno_delay=0. |
+-| `adreno_speed` | adreno_speed=N step 16/17: the 3D core's speed, 1 180 MHz, 2 267 MHz, 3 355 MHz, 4 430 MHz, 5 565 MHz (default), 6 610, 7 650, 8 700 MHz (only as far as the speed bin allows) |
++| `adreno_speed` | adreno_speed=N step 16/17: the 3D core's speed, 1 180 MHz, 2 267 MHz, 3 355 MHz, 4 430 MHz, 5 565 MHz (default), 6 610, 7 650, 8 700, 9 800, 10 825 MHz (only as far as the speed bin allows) |
+ | `adreno_trust` | adreno_trust=1: with no zap shader, leave secure mode by writing RBBM_SECVID_TRUST_CNTL (linux a6xx_gpu.c hw_init does that when a device has no zap shader). |
+ | `adreno_zap` | adreno_zap=0 step 19 loads no zap shader (step 12 can be skipped too: adreno_skip=0x1800) |
+ | `adreno_zap_fresh` | adreno_zap_fresh=1: the zap shader is loaded as the downstream Pixel kernel does it (subsys-pil-tz.c, peripheral-loader.c): init_image, mem_setup, the image, auth_and_reset, once, without asking TrustZone first to shut down an image that never ran. |
+diff --git a/drivers/board/adreno_a618.c b/drivers/board/adreno_a618.c
+index d88602a..02a6482 100644
+--- a/drivers/board/adreno_a618.c
++++ b/drivers/board/adreno_a618.c
+@@ -47,7 +47,7 @@
+  *              message queues, the tables of speeds and bus votes
+  *  17  asks    the GMU to power the 3D core and for a speed; reads the core's registers
+  *  18  writes  the 3D core's memory (ring, microcode a630_sqe.fw) and SMMU context 0, stream 0
+- *  19  asks    TrustZone to load the zap shader into its reserved memory (0x98f95000)
++ *  19  asks    TrustZone to load the zap shader into its reserved memory (0x97715000)
+  *  20  writes  the 3D core's registers; starts its command processor with "initialize"
+  *  21  commands the core out of secure mode and to write a word into a page of ours
+  * At the end, what the steps switched on is switched off again in reverse (the GMU slumbers and
+@@ -67,7 +67,7 @@
+  *   adreno_keep=1      do not switch off again what the steps switched on; after all 21, the GPU
+  *                      stays on for the system (the service HakiosGPU: "the GPU kept on" below)
+  *   adreno_speed=N     step 16/17: the 3D core's speed, 1 180 MHz, 2 267 MHz, 3 355 MHz, 4 430 MHz,
+- *                      5 565 MHz (default), 6 610, 7 650, 8 700 MHz (only as far as the speed bin allows)
++ *                      5 565 MHz (default), 6 610, 7 650, 8 700, 9 800, 10 825 MHz (only as far as the speed bin allows)
+  *   adreno_zap=0       step 19 loads no zap shader (step 12 can be skipped too: adreno_skip=0x1800)
+  *
+  * Sources (all in the repositories of this port):
+@@ -106,6 +106,7 @@ int hakios_rpmh_ddr_vote(uint32_t vote, bool send);
+ #include <vm/vm_kern.h>
+ #include <vm/vm_kern_xnu.h>  /* xnu-12377: the KMA flags and kmem_alloc moved to the internal header */
+ #include "log.h"
++#include "adreno_a618_speeds.h"
+ 
+ extern vm_offset_t ml_io_map(vm_offset_t phys_addr, vm_size_t size);
+ extern vm_offset_t ml_io_map_wcomb(vm_offset_t phys_addr, vm_size_t size);
+@@ -444,8 +445,9 @@ step_fuses(void)
+ 	bin |= get8(&qfprom, "speed bin, high", QFPROM_CORRECTED + QFPROM_GPU_SPEED_BIN + 1) << 8;
+ 	bin = bin >> 5 & 0xff;
+ 	speed_bin = bin;
+-	gpu_top = bin == 128 ? 6u : bin == 146 || bin == 0 || bin == 167 || bin == 172 ? 8u : 5u;     /* see gpu_speeds */
+-	hakios_say("adreno: %u: speed bin %u: up to speed %u (adreno_speed)\n", step, bin, gpu_top);
++	gpu_top = gpu_speed_most(bin);
++	hakios_say("adreno: %u: speed bin %u: up to speed %u, %u MHz (adreno_speed)\n", step, bin, gpu_top,
++	    gpu_speeds[gpu_top].khz / 1000);
+ 	return true;
+ }
+ 
+@@ -2153,31 +2155,7 @@ rail_vote(uint32_t level, const uint16_t *rail, unsigned rail_levels, const uint
+ 	return true;
+ }
+ 
+-/*
+- * The speeds the 3D core is offered, low ones only for now, with their RPMh levels (linux
+- * sm7150.dtsi gpu opp-table: 180 MHz min_svs 48, 267 low_svs 64, 355 svs 128), and the GMU's own
+- * (200 MHz at min_svs). Index 0 is "off", as Linux and the vendor's driver have it.
+- */
+-static const struct {
+-	uint32_t khz, level;
+-} gpu_speeds[] = {
+-	/*
+-	 * kHz and the 3D core's rail level (RPMh, without the +1 of the dt-bindings) as the Pixel's own
+-	 * kernel pairs them (msm-4.14 gpucc-sdmmagpie.c, gpu_cc_gx_gfx3d_clk_src rate_max over
+-	 * vdd_gx_corner): 180 MIN_SVS, 267 LOW_SVS, 355 SVS, 430 SVS_L1, 565 NOM. Every speed bin of
+-	 * sdmmagpie-gpu.dtsi goes to 565 MHz at least (610 to 825 above it, by bin): 565 is the fastest
+-	 * that holds for any chip. At 355 MHz CoreAnimation drew 20-24 frames a second.
+-	 */
+-	{ 0, 0 }, { 180000, 48 }, { 267000, 64 }, { 355000, 128 }, { 430000, 192 }, { 565000, 256 },
+-	/*
+-	 * Above 565 only what the chip's speed bin is sold for (sdmmagpie-gpu.dtsi qcom,gpu-pwrlevels-N, by
+-	 * qcom,speed-bin): 128 up to 610, 146 up to 700, 0/167/172 up to 800-825 (700 here). 610 and 650 NOM_L1, 700
+-	 * TURBO (gpucc-sdmmagpie.c rate_max). Asked for only with adreno_speed=6..8, or by the governor up to gpu_top.
+-	 */
+-	{ 610000, 320 }, { 650000, 320 }, { 700000, 384 },
+-};
+-#define GPU_SPEEDS              ((uint32_t)(sizeof(gpu_speeds) / sizeof(gpu_speeds[0])))
+-#define GPU_SPEED_NOM           5u              /* 565 MHz: every bin has it */
++/* (the speeds and their rail levels: adreno_a618_speeds.h) */
+ static uint32_t gpu_votes[GPU_SPEEDS], gpu_speed = GPU_SPEED_NOM;
+ static uint32_t gpu_full = GPU_SPEED_NOM;       /* the speed asked for at the start, and again after thermal holds */
+ 
+@@ -2203,6 +2181,10 @@ step_gmu_queues(void)
+ 	for (uint32_t i = 0; i <= gpu_top; i++) {
+ 		if (!rail_vote(gpu_speeds[i].level, gfx, gfx_levels, mx, mx_levels, &gpu_votes[i])) {
+ 			hakios_say("adreno: %u: RPMh has no level %u for the 3D core's rail\n", step, gpu_speeds[i].level);
++			if (i > GPU_SPEED_NOM) {
++				gpu_top = i - 1;        /* (this phone's rail does not go that far: the speeds under it do) */
++				break;
++			}
+ 			return false;
+ 		}
+ 		perf.gpu[i].vote = gpu_votes[i];
+@@ -2550,7 +2532,7 @@ step_core_space(void)
+ /*
+  * The rest of what Linux does with the zap shader (mdt_loader.c qcom_mdt_load, adreno_gpu.c
+  * zap_shader_load_mdt): after the header, TrustZone is told where the image will be -- the
+- * memory the device tree reserves for it (sunfish: pil_gpu_mem 0x98f95000, 0x2000, the
++ * memory the device tree reserves for it (hanoip: pil_gpu_mem 0x97715000, 0x2000, the
+  * zap-shader node's memory-region) --, the image's loadable segments (files a615_zap.bNN) are
+  * put there, relocated to its start, and TrustZone is asked to authenticate and run it. The
+  * vendor's driver does this before it starts the 3D core's command processor; that order is

@@ -22,7 +22,7 @@ version 2.0 (`licenses/APSL-2.0`). **The source code is available under that lic
 
 1. Apple's XNU: https://github.com/apple-oss-distributions/xnu, tag `xnu-12377.121.6`, commit `ac9718fb1af618d5ce8678d0dc6e8a58f252216f`
 2. HakiOS's changes: https://github.com/lopro104/hakios_kernel_google_sunfish, commit `0e73d73`
-3. This phone's: `drivers/`, `device/hanoip/` and `patches/kernel/0001` to `0005` of this repository
+3. This phone's: `drivers/`, `device/hanoip/` and `patches/kernel/0001` to `0006` of this repository
 
 `docs/DRIVERS.md`, "Into the kernel tree", says how they go together. The kernel also holds libdeflate and libzbitmap (MIT) and
 LZFSE (BSD 3-clause): `licenses/`. No firmware of Apple, Motorola or Qualcomm is in it.

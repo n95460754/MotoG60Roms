@@ -11,7 +11,7 @@ The drivers come from the Pixel 4a port of HakiOS, `lopro104/hakios_kernel_googl
 | Touch | `touch-ili7807s`, **new**: `drivers/touch/` | Written. Its protocol part is tested with a model of the chip. The kernel part passes the compiler's check |
 | Buttons | `buttons-pmic` | Same wiring, in `board.dts` |
 | CPU frequency | `cpufreq-epss`, "osm" layout | In `soc.dtsi` |
-| GPU | `gpu-a618` | Same GPU. **Memory address differs**, see below |
+| GPU | `gpu-a618` | Same GPU, other speeds. **Memory address differs**. Needs this phone's firmware: `tools/collect-gpu-files.sh` |
 | Battery | `battery-pm6150`, changed: `drivers/battery/` | This phone's 6000 mAh cell and charging limits written in, tested alone. Passes the compiler's check |
 | Bluetooth | `bluetooth-wcn-uart` | Same serial engine (0x88c000), interrupt (604), clocks and pins (38-41), same supplies. In `board.dts`. Needs the modem running and this phone's own firmware |
 | Wi-Fi | `wifi-wcn3990` | Same radio, same five supplies. Memory addresses patched, the modem's file area in a new place. The board data file has to be this phone's |
@@ -109,6 +109,22 @@ the driver, so a misreading of that source would not show.
 - Which way is up comes from those files. Whether it is right on this phone can only be seen on the phone.
 - The factory's calibration is in a partition that needs root to read. It is not copied: the values may be a little off.
 
+## GPU
+
+- The Pixel 4a has the same Adreno 618 and its driver was started there, through U-Boot: 21 steps, from looking at the clocks to the
+  3D core writing a word on command. Compared with this phone's device tree (the same in EVT1, DVT1 and DVT2): registers, chip
+  number, clocks, fuse and streams are the same. Two things differ:
+  - the memory for the signed firmware (`0002`, above);
+  - the speeds. The tree offers this phone's chips up to 610, 700, 800 or 825 MHz, by a number in the fuses. The driver knew
+    up to 700. `drivers/gpu/adreno_a618_speeds.h` adds 800 and 825 MHz, with at least the voltage level Motorola's kernel gives.
+- It starts at 565 MHz, which every one of these chips can do. More only with `adreno_speed=6` to `10`, and never past the chip's own limit.
+  800 and 825 MHz have not been run on any phone.
+- `adreno=N` does steps 1 to N, says what it touches before it does, and switches it all off again. `gpu=1` does all and leaves it on.
+- The files are this phone's: `tools/collect-gpu-files.sh OUT` copies them over USB. It only reads, and checks them as the driver would.
+  Do not commit them. TrustZone checks the signature of `a615_zap`: another phone's may be refused.
+- **Not done: drawing.** For iOS to draw with the GPU it also needs HakiOS's Metal plug-in (`components/metal/plugin`, `CHIP=618`,
+  `metal=1`) in the root. It has not been built here. Until then the processor draws.
+
 ## Brightness
 
 - The panel's LEDs hang on the PM6150L's WLED (`backlight { }` in `board.dts`), 12 bits, 27 to 4095 as Android has it.
@@ -169,22 +185,26 @@ gcc -std=gnu11 -Wall -Wextra -g -fsanitize=address,undefined tests/pm6150_batter
 gcc -std=gnu11 -Wall -Wextra -g -fsanitize=address,undefined tests/camera_look_test.c -o /tmp/c && /tmp/c
 gcc -std=gnu11 -Wall -Wextra -g -fsanitize=address,undefined tests/wcd937x_mic_test.c -o /tmp/m && /tmp/m
 tests/collect_sensor_files_test.sh
+gcc -std=gnu11 -Wall -Wextra -g -fsanitize=address,undefined tests/adreno_a618_speeds_test.c -o /tmp/g && /tmp/g
+tests/collect_gpu_files_test.sh
 ```
 
 26 December 2026: all ok: 22 checks for the vibration, 26 for the speaker (three with a real tuning file), 25 for the
 brightness, 19 for the battery's limits and curves, 11 for the camera, 26 for the microphone and the plug's voltages, 7 for the sensor files' collector
-(with a stand-in for the phone). The models were written from the same source as the drivers: a misreading of it would not show.
+(with a stand-in for the phone), 7 for the GPU's speeds and 8 for its files' collector. The models were written from the same source as the drivers: a misreading of it would not show.
 The flashlight's change has no test of its own, nor have the jack's sound, the sensors, the memory address of Wi-Fi and the wiring of Bluetooth.
 
 Of the kernel tree's own host tests, those for the brightness, battery, camera, modem, board and driver list pass with the patches (118
 scenarios), as do its board, tool and Kconfig tests. They found that patches 0001 to 0003 had left the tree's documents
 and one table behind; `0004` puts that right. With `0005` the tests for the audio DSP, the sound
-device, the microphone device, boards and driver list (85 scenarios) and the board and tool tests pass.
+device, the microphone device, boards and driver list (85 scenarios) and the board and tool tests pass. With `0006` those for
+the GPU driver the kernel shares between phones and the driver list (20 scenarios) and the board and tool tests pass; the A618's own 21 steps have no test
+without a phone.
 
 ## Into the kernel tree
 
 On `lopro104/hakios_kernel_google_sunfish` at `0e73d73`: copy the files in all directories of `drivers/`
-to `drivers/board/`, `device/hanoip` to `arch/arm64/boot/dts/hanoip`, and apply `patches/kernel/0001` to `0005`
+to `drivers/board/`, `device/hanoip` to `arch/arm64/boot/dts/hanoip`, and apply `patches/kernel/0001` to `0006`
 in order. They apply cleanly, and `tools/boards.py check` and `tools/kconfig.py check` pass, also with the new features listed.
 
 `kernel/syntax-check.sh` with Apple's XNU 12377.121.6, 26 December 2026: ok, 140 files compile (syntax, types, formats), all
