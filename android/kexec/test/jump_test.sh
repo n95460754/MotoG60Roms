@@ -4,7 +4,10 @@
 #
 #   test/jump_test.sh IMAGE U-BOOT-QEMUTEST.bin IMAGE.hkub [LOG]
 #
-# IMAGE: the test twin of the phone's kernel (build_kernel.sh qemu).
+# IMAGE: a test twin of the phone's kernel (build_kernel.sh qemu), or with MODULE=hakios_kexec.ko one without kexec
+# (build_kernel.sh qemu-stock). ROM=1: the ROM's own kernel and the module for it. That kernel has no driver for QEMU's
+# serial port, so only what comes after the jump is seen. It needs QEMU to answer its calls to the secure world, and then QEMU has nobody
+# to answer the loader's (HVC): the way ends there.
 set -eu
 cd "$(dirname "$0")/.."
 KERNEL=${1:?kernel} UBOOT=${2:?U-Boot} HKUB=${3:?container} LOG=${4:-}
@@ -13,6 +16,7 @@ mkdir -p "$W/r/dev" "$W/r/proc" "$W/r/sys"
 CC=${CC_ARM64:-aarch64-linux-gnu-gcc}
 "$CC" -static -s -O2 -Wall -Wextra -Werror -o "$W/r/hakios-start" hakios-start.c
 "$CC" -static -s -O2 -Wall -o "$W/r/init" test/init.c
+[ -z "${MODULE:-}" ] || cp "$MODULE" "$W/r/hakios_kexec.ko"
 python3 -I - "$UBOOT" "$HKUB" "$W/r" <<'PY'
 import gzip, struct, sys
 u, h, out = open(sys.argv[1], 'rb').read(), open(sys.argv[2], 'rb').read(), sys.argv[3]
@@ -27,7 +31,7 @@ open(out + '/bad.img', 'wb').write(bad)
 open(out + '/short.img', 'wb').write(img[:len(img) // 2])
 PY
 (cd "$W/r" && find . | cpio -o -H newc --quiet) | gzip -1 > "$W/initrd"
-timeout "${SECONDS_MAX:-150}" qemu-system-aarch64 -M virt,gic-version=3 -cpu cortex-a76 -smp 8 -m 6G -accel tcg,tb-size=384 -nic none \
+timeout "${SECONDS_MAX:-150}" qemu-system-aarch64 -M "virt,gic-version=3${ROM:+,virtualization=on}" -cpu cortex-a76 -smp 8 -m 6G -accel tcg,tb-size=384 -nic none \
 	-kernel "$KERNEL" -initrd "$W/initrd" -append "console=ttyAMA0 panic=1" -device ramfb -display none \
 	-serial "file:$W/log" -monitor none -no-reboot 2> "$W/err" &
 pid=$!
@@ -37,15 +41,18 @@ wait $pid 2> /dev/null || true
 [ -z "$LOG" ] || cp "$W/log" "$LOG"
 failed=0
 has() { if grep -aq "$2" "$W/log"; then echo "ok   $1"; else echo "FAIL $1"; failed=1; fi; }
+[ -n "${ROM:-}" ] || {
 has 'the kernel runs on 8 processors' 'cpus online: 0-7'
 has 'a machine that is not a Moto G60 is refused' 'NO: \(this is not a Moto G60\|the kernel is not where\)'
 has 'a damaged U-Boot is refused' 'NO: U-Boot in /bad.img is damaged'
 has 'an image that is cut off is refused' 'NO: /short.img is cut off'
-has 'the image is loaded' 'test: kexec_loaded 1'
-has 'and unloaded' 'test: kexec_loaded 0'
-has 'the kernel jumps' 'Bye!'
+has 'the image is loaded' '^OK: loaded'
+has 'and unloaded' '^OK: unloaded'
+has 'the kernel jumps' 'Bye!\|hakios: jumping'
+}
 has 'U-Boot starts after the jump' '^U-Boot .*20[0-9][0-9]'
 has 'the loader starts' 'XNULOADER'
+[ -z "${ROM:-}" ] || exit $failed
 has 'the XNU kernel starts' 'Darwin Kernel Version'
 has 'user space starts' 'user space: /sbin/launchd, pid 1'
 exit $failed

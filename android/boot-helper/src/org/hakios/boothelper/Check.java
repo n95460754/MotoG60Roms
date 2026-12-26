@@ -64,11 +64,13 @@ final class Check {
         }
         start = ready && r.code == 0 && said.contains("OK: ready");
         if (start) {
-            lines.add("✓ Ядрото има kexec: този телефон може сам");
+            lines.add("✓ Този телефон може сам, без компютър");
+        } else if (said.contains("module is for another one")) {
+            lines.add("– Рестарт в HakiOS: заключен. Приложението е за PixelOS 17.0-20261209, а тук ядрото е друго");
         } else if (said.contains("this kernel has no kexec")) {
-            lines.add("– Старт без друго устройство: заключен. Това ядро няма kexec");
+            lines.add("– Рестарт в HakiOS: заключен. Това ядро няма kexec");
         } else {
-            lines.add("– Старт без друго устройство: заключен. " + said.trim());
+            lines.add("– Рестарт в HakiOS: заключен. " + said.trim());
         }
         if (!before.isEmpty()) {
             lines.add("Предишният опит каза: " + before);

@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: GPL-2.0
 /*
  * Starts a boot image for the Moto G60 (stage0.img, stage2.img: header v3, U-Boot as the kernel) from a running Android,
- * by kexec. Memory only: nothing is written to the phone's storage. Needs root and a kernel with CONFIG_KEXEC.
+ * by kexec. Memory only: nothing is written to the phone's storage. Needs root, and either a kernel with CONFIG_KEXEC or
+ * hakios_kexec.ko (module/) in the current directory, made for the kernel that runs.
  *
  *   hakios-start check IMAGE    can this phone do it, and where would everything go; changes nothing
  *   hakios-start load IMAGE     the same, and hand it to the kernel; Android runs on
@@ -28,8 +29,11 @@
 #include <sys/mman.h>
 #include <sys/stat.h>
 #include <sys/syscall.h>
+#include <sys/utsname.h>
 #include <sys/wait.h>
 #include <unistd.h>
+
+#include "module/hakios_kexec.h"
 
 #define PAGE		4096UL
 #define UP(x, a)	(((x) + (a) - 1) & ~((uint64_t)(a) - 1))
@@ -462,13 +466,66 @@ static void prepare(const char *image, int any)
 	       (unsigned long)seg[1].mem, (unsigned long)start, (unsigned long)seg[3].mem, more.n);
 }
 
-static int can_kexec(void)
+#define MODULE	"hakios_kexec.ko"
+#define DOOR	"/proc/hakios_kexec"
+
+static int door = -1;		/* the module's, if it is what does it */
+
+static int has_kexec(void)
 {
 	return !access("/sys/kernel/kexec_loaded", F_OK);
 }
 
+static void can_kexec(void)
+{
+	struct buf ko, off;
+	struct utsname u;
+
+	if (has_kexec() || !access(DOOR, F_OK))
+		return;
+	if (slurp(MODULE, &ko, 16 << 20))
+		die("this kernel has no kexec");
+	/* the module checks it again */
+	if (uname(&u) || !memmem(ko.p, ko.n, u.version, strlen(u.version) + 1) || !memmem(ko.p, ko.n, u.release, strlen(u.release)))
+		die("this kernel has no kexec, and the module is for another one");
+	if (!slurp("/proc/sys/kernel/modules_disabled", &off, PAGE) && off.n && off.p[0] != '0')
+		die("this kernel has no kexec, and takes no modules any more");
+}
+
+static void open_door(void)
+{
+	int fd;
+
+	if (has_kexec())
+		return;
+	if (access(DOOR, F_OK)) {
+		fd = open(MODULE, O_RDONLY | O_CLOEXEC);
+		if (fd < 0 || syscall(SYS_finit_module, fd, "", 0))
+			die("the kernel does not take the module: %s", strerror(errno));
+		close(fd);
+	}
+	door = open(DOOR, O_RDWR | O_CLOEXEC);
+	if (door < 0)
+		die(DOOR ": %s", strerror(errno));
+}
+
+static int unload(void)
+{
+	return door >= 0 ? ioctl(door, HAKIOS_UNLOAD) : (int)syscall(SYS_kexec_load, 0UL, 0UL, NULL, KEXEC_ARM64);
+}
+
 static void load(void)
 {
+	struct hakios_load h = { .start = start, .segments = seg[3].bufsz ? 4 : 3 };
+
+	open_door();
+	if (door >= 0) {
+		for (uint32_t i = 0; i < h.segments; i++)
+			h.seg[i] = (struct hakios_segment){ (uintptr_t)seg[i].buf, seg[i].bufsz, seg[i].mem, seg[i].memsz };
+		if (ioctl(door, HAKIOS_LOAD, &h))
+			die("the module does not take it: %s", strerror(errno));
+		return;
+	}
 	if (syscall(SYS_kexec_load, start, seg[3].bufsz ? 4UL : 3UL, seg, KEXEC_ARM64))
 		die("the kernel does not take it: %s", strerror(errno));
 }
@@ -569,7 +626,10 @@ int main(int argc, char **argv)
 	what = argc > 1 ? argv[1] : "";
 	image = argc > 2 ? argv[2] : NULL;
 	if (!strcmp(what, "unload")) {
-		if (syscall(SYS_kexec_load, 0UL, 0UL, NULL, KEXEC_ARM64))
+		if (!has_kexec() && access(DOOR, F_OK))
+			die("nothing is loaded");
+		open_door();
+		if (unload())
 			die("%s", strerror(errno));
 		printf("OK: unloaded\n");
 		return 0;
@@ -578,8 +638,7 @@ int main(int argc, char **argv)
 		die("hakios-start [-n] check|load|go IMAGE, or unload");
 	if (geteuid())
 		die("not root");
-	if (!can_kexec())
-		die("this kernel has no kexec");
+	can_kexec();
 	prepare(image, any);
 	if (!strcmp(what, "check")) {
 		printf("OK: ready\n");
@@ -605,7 +664,7 @@ int main(int argc, char **argv)
 		bad = screen();
 		if (bad) {
 			printf("NO: %s; Android goes on\n", bad);
-			syscall(SYS_kexec_load, 0UL, 0UL, NULL, KEXEC_ARM64);
+			unload();
 			run("/system/bin/setprop ctl.start " HWC);
 			run("/system/bin/start");
 			return 1;
@@ -615,7 +674,10 @@ int main(int argc, char **argv)
 	sync();
 	sleep(1);
 	sync();
-	syscall(SYS_reboot, 0xfee1dead, 672274793, 0x45584543, NULL);
+	if (door >= 0)
+		ioctl(door, HAKIOS_JUMP, any ? 0UL : 1UL);
+	else
+		syscall(SYS_reboot, 0xfee1dead, 672274793, 0x45584543, NULL);
 	/* still here: a restart is the way back to a whole Android */
 	printf("NO: the jump failed: %s\n", strerror(errno));
 	if (!any)

@@ -1,17 +1,18 @@
 #!/bin/bash
 # Builds boot-helper.apk with Google's build tools alone.
 # The start button needs ../kexec/hakios-start.c (CC_ARM64, default aarch64-linux-gnu-gcc) and
-# STAGE2: stage2.img, U-Boot with HakiOS, as ../../tools/make_image.sh makes it.
-#   STAGE2=.../stage2.img BUILD_TOOLS=.../android-14 PLATFORM=.../android.jar KEYSTORE=my.p12 KEYSTORE_PASS=... ./build.sh [OUT.apk]
+# MODULE: hakios_kexec.ko (../kexec/build_kernel.sh stock), STAGE2: stage2.img, U-Boot with HakiOS, as ../../tools/make_image.sh makes it.
+#   MODULE=.../hakios_kexec.ko STAGE2=.../stage2.img BUILD_TOOLS=.../android-14 PLATFORM=.../android.jar KEYSTORE=my.p12 KEYSTORE_PASS=... ./build.sh [OUT.apk]
 # Without a KEYSTORE file one is made there. Keep it, and keep it private: an update must be signed with the same one.
 set -euo pipefail
 cd "$(dirname "$0")"
-: "${STAGE2:?}" "${BUILD_TOOLS:?}" "${PLATFORM:?}" "${KEYSTORE:?}" "${KEYSTORE_PASS:?}"; export KEYSTORE_PASS
+: "${MODULE:?}" "${STAGE2:?}" "${BUILD_TOOLS:?}" "${PLATFORM:?}" "${KEYSTORE:?}" "${KEYSTORE_PASS:?}"; export KEYSTORE_PASS
 out=$(realpath -m "${1:-boot-helper.apk}"); w=$(mktemp -d); trap 'rm -rf "$w"' EXIT
 [ -f "$KEYSTORE" ] || keytool -genkeypair -keystore "$KEYSTORE" -storetype PKCS12 -storepass:env KEYSTORE_PASS -alias key \
 	-keyalg RSA -keysize 3072 -validity 10000 -dname "CN=HakiOS boot helper"
 mkdir "$w/assets"
 "${CC_ARM64:-aarch64-linux-gnu-gcc}" -static -s -O2 -Wall -Wextra -Werror -o "$w/assets/hakios-start" ../kexec/hakios-start.c
+cp "$MODULE" "$w/assets/hakios_kexec.ko"
 cp "$STAGE2" "$w/assets/stage2.img"
 cp -r ../../build/kernel-hanoip/licenses "$w/assets/"
 "$BUILD_TOOLS/aapt2" compile --dir res -o "$w/res.zip"

@@ -178,6 +178,9 @@ public class AppTest {
         check();
         picture("nokexec.png");
         assertTrue(said(), said().contains("заключен. Това ядро няма kexec"));
+        kernel("NO: this kernel has no kexec, and the module is for another one");
+        check();
+        assertTrue(said(), !button(START).isEnabled() && said().contains("тук ядрото е друго"));
         assertFalse(button(START).isEnabled());
         assertTrue(button(REBOOT).isEnabled());
     }

@@ -1,59 +1,63 @@
 # Starting HakiOS from Android, without another device
 
-Android's kernel can hand the phone over to another one: `kexec`. PixelOS has it switched off. Here are its kernel with it on, and
-`hakios-start`, which the start button of [`boot-helper`](../boot-helper/README.md) runs.
+Android's kernel can hand the phone over to another one: `kexec`. PixelOS has it switched off. Two ways to have it:
 
-**It has never run on a phone.** In QEMU the way works from end to end: this kernel, the jump, U-Boot, HakiOS's loader, XNU and its
-first program. QEMU has no Snapdragon, so the screen, the watchdog and the other processors of the phone are untested.
+- **`module/`, `hakios_kexec.ko`: used by [`boot-helper`](../boot-helper/README.md).** It is loaded into the kernel that runs. No
+  other kernel, no computer, nothing written to a partition, gone after a restart. Needs root.
+- `0001-*.patch` and `make_boot.py`: PixelOS's kernel with kexec built in. It has to be started with `fastboot boot`, so it needs a
+  computer. No longer needed; kept to compare.
 
-## What the kernel changes
+`hakios-start` checks the phone, lays everything out and jumps, with whichever of the two is there.
 
-Source: `jonashofficial/android_kernel_motorola_sm6150` at `f3fc1d5f`, the one PixelOS 17.0-20261209 names, with its settings
-(`vendor/hanoip_defconfig`), its compiler (clang r596125) and `CONFIG_KEXEC=y`. The patch here adds, only for the jump:
+**It has never run on a phone.** In QEMU the way works from end to end. QEMU has no Snapdragon, so the screen, the watchdog and the
+other processors of the phone are untested.
 
-- The watchdog is stopped. It would restart the phone some seconds later.
-- The screen stays on. U-Boot draws at 0x9c000000, where the boot loader's picture was. Android gives that memory away, and its
-  screen reads through the SMMU: so the memory is kept (23 MB less for Android), and the SMMU is pointed at it, with tables of its own.
+## The module
 
-`/proc/config.gz` of this ROM is not its real configuration: the kernel's Makefile puts Motorola's old one there. What counts is
-whether `/sys/kernel/kexec_loaded` exists.
+It copies HakiOS into free memory, stops Android's drivers and the other processors, and jumps. For HakiOS it also:
+
+- stops the watchdog, which would restart the phone some seconds later;
+- keeps the screen on. U-Boot draws at 0x9c000000, where the boot loader's picture was, and the screen reads through the SMMU: that is
+  pointed at this memory, with tables of its own. If the screen is not as expected it does not jump, and Android starts again.
+
+It uses the inner structures of one kernel, so it checks `uname -v` and refuses any other build. **After an update of PixelOS it must be
+built again.** The ROM's kernel takes modules without a signature and without version checks of single functions. Source of the kernel:
+`jonashofficial/android_kernel_motorola_sm6150` at `f3fc1d5f`, settings `vendor/hanoip_defconfig`, clang r596125. Built again from
+that, 63592 of 63593 functions lie where they lie in the ROM's kernel. `/proc/config.gz` of this ROM is not its real configuration.
 
 ## Tests, 26 December 2026
 
 | Check | Result |
 | --- | --- |
-| Kernel and its modules | exit 0, same version name as the ROM's, same size of `Image` |
-| `test/jump_test.sh`: the whole way in QEMU | 11 of 11 |
+| `test/jump_test.sh` with `ROM=1`: the ROM's own kernel, unchanged, takes the module and jumps to U-Boot and the loader | 2 of 2 |
+| `test/jump_test.sh` with `MODULE`: a twin of it without kexec, all the way to HakiOS's first program | 11 of 11 |
+| The module on another kernel | refused |
+| `test/jump_test.sh`, the kernel with kexec | 11 of 11 |
 | `test/plan_test.sh`: where it all goes, with the phone's device tree | 10 of 10 |
-| `test/freeze_test.sh`: the page tables for the screen, in a model | 21 of 21 |
+| `test/freeze_test.sh`: the page tables for the screen, in a model, module and patch | 21 of 21 each |
+| The part of `module/jump.S` that exchanges the screen's memory | **read only, not run** |
 | On a phone | **not tried** |
 
-`jump_test.sh` uses a twin of the kernel: a serial port more, and `hvc` for `smc` in `scm.c`, since QEMU has no secure world.
+With `ROM=1` the way ends at the loader because QEMU then has nobody to answer the loader's HVC calls. The twins have a serial port
+more, and `hvc` for `smc` in `scm.c`, since QEMU has no secure world.
 
 ## Making it
 
-    CLANG=.../clang-r596125 WORK=out android/kexec/build_kernel.sh
-    android/kexec/make_boot.py boot.img out/out-phone/arch/arm64/boot/Image.gz kexec-boot.img
+    CLANG=.../clang-r596125 WORK=out android/kexec/build_kernel.sh stock      # out/hakios_kexec.ko
 
-`boot.img` is the ROM's own, of exactly 17.0-20261209. The ramdisk stays as it is, so there is no root in it: `hakios-start` needs
-root, so let Magisk patch `kexec-boot.img` first. The kernel is GPL-2.0: the source is the commit above with the patch here.
+The module and the kernel are GPL-2.0.
 
-## Trying it, in this order
+## Trying it
 
-Read [TESTING](../../docs/TESTING.md) first. The owner agrees, an adult is there, there is a full backup, and a computer is ready.
-
-1. `fastboot boot stage0.img` works and shows U-Boot's text. If not, stop: kexec cannot do better.
-2. `fastboot boot` the patched `kexec-boot.img`. **This is a whole Android with the phone's own data**, not a small test like
-   stage 0: a fault in the kernel can damage the data. Look at Wi-Fi, calls, camera and sound. A restart brings the old kernel back.
-3. `fastboot boot stage2.img` from a computer: U-Boot, loader and kernel without the jump. Note the last line on the screen.
-4. In the app: check, then start. It should get as far as step 3 did.
-
-Without a computer it only works once this kernel is in the boot partition. That is the owner's decision, after steps 1 to 4, and
-nothing here does it.
+Read [TESTING](../../docs/TESTING.md) first. The owner agrees, an adult is there, there is a full backup. In the app: check, then restart
+into HakiOS. Film the screen; the last line says where it stopped. If a computer is at hand, `fastboot boot stage0.img` and then
+`stage2.img` first tell more: then a fault is known to be HakiOS's or the jump's.
 
 ## What may go wrong
 
-- A black screen. The picture that Android's display driver must accept has been checked by reading its source only.
-- A restart or a freeze: memory that Android lent to the modem or the secure world is unknown to U-Boot. Hold the power button.
-- U-Boot's USB may be dead: Android switches its power off when no cable is in. Then nothing can be typed into HakiOS, only
-  its text can be read.
+- A black screen. That Android's display driver accepts the picture has been checked by reading its source only.
+- A restart or a freeze: memory that Android lent to the modem or the secure world is unknown to U-Boot. Hold the power button for 10
+  to 20 seconds.
+- Android ends as at a sudden restart: files are written out before, but what an app had not saved is lost.
+- U-Boot's USB may be dead: Android switches its power off when no cable is in. Then nothing can be typed into HakiOS, only its text
+  can be read.

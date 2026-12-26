@@ -2,9 +2,32 @@
 # hakios_smmu_freeze() of the kernel patch, taken out of the patched drivers/iommu/arm-smmu.c and run on this computer
 # against made-up page tables: afterwards every page of the picture must lead to the splash memory, and nothing else lead
 # anywhere. Usage: freeze_test.sh KERNEL_TREE
+# or: freeze_test.sh module    the same for hakios_kexec.ko
 set -eu
 T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
-sed -n '/^#define FREEZE_OA/,/^}/p' "$1/drivers/iommu/arm-smmu.c" > "$T/freeze.inc"
+if [ "$1" = module ]; then	# module/freeze.h, with what module/main.c and jump.S do around it
+	cat "$(dirname "$0")/../module/freeze.h" - > "$T/freeze.inc" <<'C'
+static int hakios_smmu_freeze(struct iommu_domain *d, unsigned long iova, size_t size, u64 to, u64 tables)
+{
+	static u8 out[FREEZE_SIZE + 65536] __attribute__((aligned(4096)));
+	u64 was = readq_relaxed(regs + ARM_SMMU_CB_TTBR0);
+	int r = freeze_tables(was, readl_relaxed(regs + ARM_SMMU_CB_TTBCR), iova, size, to, tables, out);
+
+	(void)d;
+	if (r)
+		return r;
+	for (size_t i = FREEZE_SIZE; i < sizeof(out); i++)
+		if (out[i])
+			return -EFAULT;
+	memcpy(mem + tables, out, FREEZE_SIZE);
+	writeq_relaxed((was & ~FREEZE_OA) | tables, regs + ARM_SMMU_CB_TTBR0);
+	synced++, flushed++, on++;
+	return 0;
+}
+C
+else
+	sed -n '/^#define FREEZE_OA/,/^}/p' "$1/drivers/iommu/arm-smmu.c" > "$T/freeze.inc"
+fi
 grep -q TTBR0 "$T/freeze.inc"
 cat > "$T/t.c" <<'C'
 #include <errno.h>
@@ -13,6 +36,8 @@ cat > "$T/t.c" <<'C'
 #include <stdlib.h>
 #include <string.h>
 typedef uint64_t u64, phys_addr_t;
+typedef uint32_t u32;
+typedef uint8_t u8;
 #define __iomem
 #define SZ_4K 4096UL
 #define PAGE_SIZE 4096UL
@@ -134,5 +159,5 @@ int main(void)
 	return bad != 0;
 }
 C
-cc -O1 -g -fsanitize=address,undefined -Wall -Wno-unused-value -Wno-pointer-arith -I"$T" -o "$T/t" "$T/t.c"
+cc -O1 -g -fsanitize=address,undefined -Wall -Wno-unused-value -Wno-unused-function -Wno-pointer-arith -I"$T" -o "$T/t" "$T/t.c"
 "$T/t"

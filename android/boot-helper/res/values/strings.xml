@@ -1,19 +1,19 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app">HakiOS старт</string>
-    <string name="intro">Пуска HakiOS само в паметта. По дяловете не се записва нищо.\n\nСтарт: телефонът скача сам в HakiOS, без друго устройство. Това е ядрото и малка тестова програма с текст, не iOS с икони. Работи само с ядро с kexec, а това в PixelOS няма. Bootloader: първият тест (U-Boot) идва от компютър или втори телефон.</string>
+    <string name="intro">Рестартира телефона в HakiOS, без компютър. Всичко е само в паметта: по дяловете не се записва нищо, а следващият рестарт връща Android.\n\nHakiOS тук е ядрото и малка тестова програма с текст, не iOS с икони. Работи с PixelOS 17.0-20261209 и root.</string>
     <string name="check">1. Провери телефона</string>
-    <string name="reboot">Или: рестартирай в bootloader</string>
-    <string name="start">2. Старт</string>
+    <string name="reboot">Или: рестартирай в bootloader (с компютър)</string>
+    <string name="start">2. Рестартирай в HakiOS</string>
     <string name="checking">Проверявам… Ако се появи въпрос за root, разреши го.</string>
     <string name="ready">Може да продължиш.</string>
     <string name="stop">Спри дотук: има нещо за оправяне.</string>
-    <string name="pc">После от компютър с USB кабел (или от втори Android телефон с OTG кабел и fastboot, непробвано):\n\nfastboot boot stage0.img\n\nСамо boot. Никога flash, erase, format, set_active или flashing lock.\n\nКъм Android: задръж бутона за включване 10–20 секунди.</string>
+    <string name="pc">За bootloader: после от компютър с USB кабел (или от втори Android телефон с OTG кабел и fastboot, непробвано):\n\nfastboot boot stage0.img\n\nСамо boot. Никога flash, erase, format, set_active или flashing lock.\n\nКъм Android: задръж бутона за включване 10–20 секунди.</string>
     <string name="ask">Рестартиране в bootloader?</string>
     <string name="conditions">Продължи само ако:\n• до теб има възрастен и собственикът е съгласен\n• има пълен backup\n• компютърът (или вторият телефон) и кабелът са готови\n\nСнимай си командата, защото приложението ще се затвори.</string>
-    <string name="ask_start">Старт на HakiOS?</string>
-    <string name="conditions_start">Непробвано на истински телефон.\n\nПродължи само ако:\n• stage0.img вече е тръгвал от компютър\n• до теб има възрастен и собственикът е съгласен\n• има пълен backup\n• всичко е запазено: Android спира веднага\n\nСнимай екрана: последният ред показва докъде е стигнал. Може и да остане черен. Към Android: задръж бутона за включване 10–20 секунди.</string>
-    <string name="yes_start">Старт</string>
+    <string name="ask_start">Рестартиране в HakiOS?</string>
+    <string name="conditions_start">Непробвано на истински телефон.\n\nПродължи само ако:\n• до теб има възрастен и собственикът е съгласен\n• има пълен backup\n• всичко е запазено: Android спира веднага\n\nСнимай екрана: последният ред показва докъде е стигнал. Може и да остане черен. Към Android: задръж бутона за включване 10–20 секунди.</string>
+    <string name="yes_start">Рестартирай</string>
     <string name="yes">Рестартирай</string>
     <string name="no">Отказ</string>
     <string name="failed">Не стана: </string>
