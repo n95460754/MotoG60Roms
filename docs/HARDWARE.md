@@ -22,6 +22,12 @@
 | Framebuffer | region 0x9c000000, 0x1700000 bytes | DT. **To confirm on the phone** |
 | Touch | Ilitek, SPI at 0x00a80000 (SPI 0x161), 12 MHz, reset GPIO 8, interrupt GPIO 9; bus pins 59-62; clocks 0x1800c, 0x18010, 0x18014, votes 18-22 of 0x5200c | DT, gcc-sdmmagpie.c, pinctrl-sdmmagpie.c |
 | Speaker amplifier | Awinic aw882xx, I2C 0x34, reset GPIO 43, interrupt GPIO 91 | DT |
+| Panel light | WLED of the PM6150L, slave 5, 0xd800 and 0xd900; 27 to 4095 | DT |
+| Battery | 6000 mAh, curves and temperature zones | DT: qcom,ATL466271_6000mAh, qcom,mmi-temp-zones |
+| Bluetooth | UART 0x0088c000, pins 38-41 (south tile), interrupt 604; clocks 0x17004, 0x17008, 0x173c0, votes 9 8 6 7 13 of 0x5200c | DT, gcc-sdmmagpie.c, pinctrl-sdmmagpie.c |
+| Wi-Fi supplies | PM6150 L9; PM6150L L1, L2, L10, L11 | DT: icnss |
+| Compute DSP's memory | 0x93900000, 0x1e00000, no-map | DT |
+| Cameras: I2C pins, clock, reset | 0: 17/18, MCLK0, 23. 1: 27/28, MCLK2, 25. 2: 19/20, MCLK3, 26. 3: 19/20, MCLK1, 24 | DT: qcom,cam-sensor@0 to @3 |
 | Debug UART | 0x00a88000 | DT |
 | Boot image | header 3, 4096-byte pages, separate vendor_boot; 64 MiB boot partition | ROM images, BoardConfig.mk |
 

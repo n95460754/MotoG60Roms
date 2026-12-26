@@ -18,7 +18,9 @@ in QEMU, on QEMU's hardware, not on the Moto G60's.
 | GPU | Not tested, off | |
 | Storage | Not tested, off on purpose | |
 | Audio, vibration, flashlight | Drivers written, not compiled, not run ([docs/DRIVERS.md](docs/DRIVERS.md)), off | |
-| Wi-Fi, Bluetooth | Not tested, off | |
+| Brightness, battery | Drivers written or changed for this phone, tested with models only; not compiled, not run, off | [drivers](docs/DRIVERS.md) |
+| Wi-Fi, Bluetooth | Set up for this phone's wiring and memory; not compiled, not run, off | [drivers](docs/DRIVERS.md) |
+| Camera | Only a driver that finds the sensors: **no pictures**. Not compiled, not run, off | [drivers](docs/DRIVERS.md) |
 | Darwin user space | Emulator only: HakiOS's own test `/sbin/launchd`, not Apple's | same log |
 | Home screen | Not reached | |
 

@@ -12,15 +12,15 @@ The drivers come from the Pixel 4a port of HakiOS, `lopro104/hakios_kernel_googl
 | Buttons | `buttons-pmic` | Same wiring, in `board.dts` |
 | CPU frequency | `cpufreq-epss`, "osm" layout | In `soc.dtsi` |
 | GPU | `gpu-a618` | Same GPU. **Memory address differs**, see below |
-| Battery | `battery-pm6150` | Same chip. Its charge curves are the Pixel's cell: the percentage will be off |
-| Bluetooth | `bluetooth-wcn-uart` | Same serial engine (0x88c000), interrupt (604), clocks and pins (38-41). Supplies still to compare |
-| Wi-Fi | `wifi-wcn3990` | Same radio. **Memory addresses differ**. The board data file has to be this phone's |
+| Battery | `battery-pm6150`, changed: `drivers/battery/` | This phone's 6000 mAh cell and charging limits written in, tested alone. **Not compiled** with the kernel |
+| Bluetooth | `bluetooth-wcn-uart` | Same serial engine (0x88c000), interrupt (604), clocks and pins (38-41), same supplies. In `board.dts`. Needs the modem running and this phone's own firmware |
+| Wi-Fi | `wifi-wcn3990` | Same radio, same five supplies. Memory addresses patched, the modem's file area in a new place. The board data file has to be this phone's |
 | Audio DSP | `sm7150_adsp` | **Memory address differs** |
 | Speaker | `speaker-aw88258`, **new**: `drivers/speaker/` | Written, tested with a model of the chip, **not compiled**. Needs the audio DSP running |
 | Vibration | `haptic-pm6150`, **new**: `drivers/haptic/` | Written, tested with a model of the supply, **not compiled** |
-| Backlight | none | PM6150L WLED; darkened in software meanwhile |
+| Brightness | `backlight { type = "wled" }`, **new**: `drivers/backlight/` | Written, tested with a model of the chip, **not compiled** |
 | Torch | `torch-pm6150l`, changed | Same module and current (300 mA), but the rear LED is on **channel 0 only**; the Pixel lights two. Patched, **not compiled** |
-| Camera | `camera-sm7150` | Same SoC blocks, other sensors: needs work |
+| Camera | `camera-look`, **new**: `drivers/camera/` | Finds the four sensors and says who they are. **No pictures.** Tested with a model, **not compiled** |
 | Storage | UFS | Exists. Off on purpose |
 
 ## Do not switch the Pixel's drivers on as they are
@@ -36,9 +36,9 @@ drivers put firmware there and hand it to TrustZone. From the device tree of Pix
 | Wi-Fi (`WLFW_MSA_ADDR`) | 0x98d00000, 0x200000 | **0x97500000, 0x180000** |
 | Packet engine (`IPA_FW_MEMORY`) | 0x98f80000, 0x10000 | **0x97700000**, 0x10000 |
 | GPU (`ZAP_MEMORY`) | 0x98f95000, 0x2000 | **0x97715000**, 0x2000 |
-| Modem's file area (`RMTFS_ASSIGN_PHYS`) | 0xfde01000 | no fixed address: `qcom,rmtfs_sharedmem` says only 0x200000 bytes, placed at run time. Wi-Fi waits for a solution |
+| Modem's file area (`RMTFS_ASSIGN_PHYS`) | 0xfde01000 | no fixed address: `qcom,rmtfs_sharedmem` says only 0x200000 bytes, placed at run time. **Chosen here: 0x93901000**, see Wi-Fi |
 
-`patches/kernel/0002-hanoip-memory.patch` puts hanoip's values in, all but the last row. With it the build is for hanoip only,
+`patches/kernel/0002-hanoip-memory.patch` puts hanoip's values in, `0004` the last row's. With them the build is for hanoip only,
 not for a Pixel 4a.
 
 ## The touch driver
@@ -78,21 +78,78 @@ the driver, so a misreading of that source would not show.
 - The chip's one-time memory (registers 0x72 to 0x77) can never be written, whatever the tuning file says.
 - With this feature listed, the Pixel's microphone chip and headphone jack are left alone: those pins are something else here.
 
-## Tests of these two
+## Brightness
+
+- The panel's LEDs hang on the PM6150L's WLED (`backlight { }` in `board.dts`), 12 bits, 27 to 4095 as Android has it.
+- `backlight=1` looks at the registers, `backlight=2` sets the brightness. Off without either.
+- Eight registers can be written, each is read back. Changes go in small steps. A short or an overvoltage reported by the chip
+  switches the light off and ends it for the run. At the end the light is left at half for whatever starts next.
+
+## Battery
+
+- `pm6150_battery=1` reads voltage, current, temperature and says what the charger may do. It sets nothing on the charger but
+  one bit: a USB input left switched off by an earlier run is switched on again.
+- `pm6150_battery=2` also keeps the charging current to the limits. It only ever lowers what the bootloader set, and puts it back at the
+  end of the run.
+
+| Battery | May take |
+| --- | --- |
+| below 0 C | nothing (Motorola still allows 1164 mA) |
+| 0 to 10 C | 3000 mA, 1150 from 4150 mV |
+| 10 to 15 C | 3000 mA |
+| 15 to 45 C | 3600 mA |
+| 45 to 60 C | 3000 mA, nothing from 4150 mV |
+| from 60 C | nothing |
+| temperature not known | 1000 mA |
+
+- The percentage is an estimate. The cell's resistance is **not measured**: the values lean to a percentage too low. The curves are of one of the
+  two makers' cells; the other's are within 29 mV.
+- These limits are untested on the phone. Do not charge it under HakiOS while nobody is watching.
+
+## Bluetooth
+
+- `bt=-1` looks, `bt=1` starts and identifies the chip, `bt=2` is Bluetooth for Darwin.
+- The chip answers only once the modem runs (`mpss=1`), so `bt_delay=60`.
+- Firmware from your own phone (`crbtfw21.tlv`, `crnv21.bin`), at `fw/` in the RAM disk. Do not commit it.
+
+## Wi-Fi
+
+- `mpss=1 wlanprobe=8`. The driver starts the modem's processor first: its firmware comes from your own phone (`/hakios/fw/modem/`,
+  `rmtfs/`, `tftp/`), and the radio's calibration as `/hakios/fw/wlan/bdwlan-hanoip.bin`. Do not commit any of it: these files belong to
+  this one phone.
+- The modem's file area: this phone's tree gives it no address. It is put into the compute DSP's reserved memory (0x93900000, 30 MB),
+  which this kernel never starts. HakiOS does the same on another Snapdragon. **Whether TrustZone accepts it here is not known**;
+  if it refuses, Wi-Fi and Bluetooth do not start.
+
+## Camera
+
+- `cam=1` powers each of the four sensors up in turn, asks its number, powers it down. `cam_sensor=0` to `3`: that one only.
+- Nothing is written to the sensors, and nothing but its address is sent to the calibration memory beside them.
+- **No pictures**: each sensor needs hundreds of settings to make one. They are in Motorola's closed libraries, not in any source.
+  Without them the camera cannot be finished.
+
+## Tests of the others
 
 ```
 gcc -std=gnu11 -Wall -Wextra -g -fsanitize=address,undefined tests/pm6150_vibrator_test.c -o /tmp/v && /tmp/v
 gcc -std=gnu11 -Wall -Wextra -g -fsanitize=address,undefined tests/aw88258_test.c -o /tmp/a && /tmp/a [aw882xx_spk_reg.bin]
+gcc -std=gnu11 -Wall -Wextra -g -fsanitize=address,undefined tests/wled_test.c -o /tmp/w && /tmp/w
+gcc -std=gnu11 -Wall -Wextra -g -fsanitize=address,undefined tests/pm6150_battery_test.c -o /tmp/b && /tmp/b
+gcc -std=gnu11 -Wall -Wextra -g -fsanitize=address,undefined tests/camera_look_test.c -o /tmp/c && /tmp/c
 ```
 
-26 December 2026: all ok, 22 checks for the vibration and 26 for the speaker, three of them with a
-real tuning file. The models were written from the same source as the drivers: a misreading of it would not show.
-The flashlight's change has no test of its own.
+26 December 2026: all ok: 22 checks for the vibration, 26 for the speaker (three with a real tuning file), 25 for the
+brightness, 19 for the battery's limits and curves, 11 for the camera. The models were written from the same source as the drivers: a misreading of it would not show.
+The flashlight's change has no test of its own, nor have the memory address of Wi-Fi and the wiring of Bluetooth.
+
+Of the kernel tree's own host tests, those for the brightness, battery, camera, modem, board and driver list pass with the patches (118
+scenarios), as do its board, tool and Kconfig tests. They found that patches 0001 to 0003 had left the tree's documents
+and one table behind; `0004` puts that right.
 
 ## Into the kernel tree
 
-On `lopro104/hakios_kernel_google_sunfish` at `0e73d73`: copy the files of `drivers/touch`, `drivers/haptic` and
-`drivers/speaker` to `drivers/board/`, `device/hanoip` to `arch/arm64/boot/dts/hanoip`, and apply `patches/kernel/0001` to `0003`
+On `lopro104/hakios_kernel_google_sunfish` at `0e73d73`: copy the files in all directories of `drivers/`
+to `drivers/board/`, `device/hanoip` to `arch/arm64/boot/dts/hanoip`, and apply `patches/kernel/0001` to `0004`
 in order. They apply cleanly, and `tools/boards.py check` and `tools/kconfig.py check` pass, also with the new features listed.
 
 Left: compile it. Neither the drivers nor the patches have been through a compiler with the kernel's headers. Then stage by

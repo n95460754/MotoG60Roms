@@ -90,9 +90,13 @@ A feature goes into `features` in `device/hanoip/board.dts` only after its own t
 | 3 | Buttons | `buttons-pmic`, `buttons=1`: three presses, three log lines | waiting |
 | 4 | CPU frequency | `cpufreq-epss`, `cpufreq=1` | waiting |
 | 5 | Touch | `touchscreen=-1`, then `touchscreen=1` | driver written, not compiled into a kernel: [DRIVERS.md](DRIVERS.md) |
-| 6 | Battery | needs a PM6150 driver from the Pixel 4a port | to port |
+| 6 | Battery | `pm6150_battery=1` against Android's own numbers; much later `pm6150_battery=2` | changed for this phone, not compiled into a kernel |
 | 7 | Vibration | `haptic=1`, `haptic=2`, `haptic=3` | driver written, not compiled into a kernel |
 | 8 | Flashlight | `torch=1`, `torch=2`, `torch=3` | changed for this phone, not compiled into a kernel |
 | 9 | Speaker | `amp=1`, `amp=2`, then `adsp=7`, `8`, `9` with the DSP's firmware | driver written, not compiled into a kernel |
-| 10 | GPU, Wi-Fi, Bluetooth, camera, sensors | one by one | to port |
+| 10 | Brightness | `backlight=1`, then `backlight=2` | driver written, not compiled into a kernel |
+| 11 | Camera, who is there | `cam=1` | driver written, not compiled into a kernel; no pictures |
+| 12 | Wi-Fi | `mpss=1`, then `mpss=1 wlanprobe=8`, with the phone's own firmware | addresses patched, not compiled |
+| 13 | Bluetooth | `bt=-1`; with the modem running `bt=1`, `bt=2` | wired in `board.dts`, not compiled |
+| 14 | GPU, sensors | one by one | to port |
 | Last | Storage | read only first; ask the owner before any write | off |

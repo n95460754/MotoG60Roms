@@ -11,9 +11,40 @@
 	features = <>;
 
 	// qcom,mdss_dsi_tm_ili7807s_678_fhd_video: Tianma, ILI7807S, 1080 x 2460, video mode. Its light is the PM6150L's
-	// WLED (bl_ctrl_wled), which HakiOS has no driver for: so the picture is darkened in software.
+	// WLED (bl_ctrl_wled; qcom,wled@d800 on slave 5, its sinks at 0xd900), 12 bits of brightness. The panel's lowest and
+	// highest are Android's (docs/HARDWARE.md); restore is what the light is left at for whatever starts next.
+	// Off unless backlight=1 (looks) or backlight=2 (sets). Not yet run on the phone.
 	backlight {
-		type = "soft";
+		type = "wled";
+		wled = <0x5d8>;
+		min = <27>;
+		max = <4095>;
+		restore = <2047>;
+	};
+
+	// The 6000 mAh cell's curves and charging limits (drivers/battery/pm6150_battery_core.h). For the driver
+	// "battery-pm6150": pm6150_battery=1 reads, =2 also keeps the charging current to the limits. Not yet run on the phone.
+	battery {
+		profile = "hanoip";
+	};
+
+	// The WCN3990's Bluetooth on qupv3_se3_4uart (uart@88c000): QUPv3 wrapper 0, engine 3; pins 38 to 41 as qup03, in the
+	// TLMM's south tile. Clocks and votes: gcc-sdmmagpie.c. No enable pin: the chip is woken by pulses on the UART.
+	// Its supplies (PM6150 L10, PM6150L L1, L2, L10) are the ones the Wi-Fi driver votes for. It answers only once the
+	// modem runs. For the driver "bluetooth-wcn-uart", not yet run on the phone.
+	bluetooth {
+		serial-engine = <0x0088c000>;
+		wrapper = <0x008c0000>;
+		clocks = <0x17004 0x17008 0x173c0>;     // gcc_qupv3_wrap_0_m_ahb, ..._s_ahb, gcc_qupv3_wrap0_s3
+		clock-source = <0x173c4>;
+		vote-register = <0x5200c>;
+		votes = <9 8 6 7 13>;           // core 2x, core, m-ahb, s-ahb, the engine
+		uart-pins = <38 39 40 41>;
+		uart-function = <1>;
+		tlmm = <0x03d00000>;
+		power = "pulses";
+		nvm-baud-byte = <2>;
+		interrupt = <604>;
 	};
 
 	// PM6150 (slave 0) PON at 0x800: power and volume down. Volume up: GPIO2 of the PM6150L (slave 4, 0xc100).
@@ -85,6 +116,6 @@
 		fastboot-product = "hanoip";
 		cpus = <8>;
 		bootargs = "vtimer_intid=19", "gpu=0", "metal=0", "wifi=0", "adsp=0", "sound=0", "cam=0", "bt=0",
-		           "battery=0", "buttons=0", "touchscreen=0";
+		           "battery=0", "pm6150_battery=0", "backlight=0", "buttons=0", "touchscreen=0";
 	};
 };
