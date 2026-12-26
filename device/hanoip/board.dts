@@ -1,0 +1,47 @@
+/dts-v1/;
+
+// Motorola Moto G60 / G40 Fusion (hanoip). Read from the phone's Android device tree and kernel, not from a running
+// phone: what still has to be confirmed there is marked CONFIRM (docs/TESTING.md says how).
+/ {
+	name = "hanoip";
+	description = "Motorola Moto G60";
+	soc = "sm7150";
+
+	// Nothing: no driver has been seen to work on this board. One is listed only after its test in docs/TESTING.md.
+	features = <>;
+
+	// qcom,mdss_dsi_tm_ili7807s_678_fhd_video: Tianma, ILI7807S, 1080 x 2460, video mode. Its light is the PM6150L's
+	// WLED (bl_ctrl_wled), which HakiOS has no driver for: so the picture is darkened in software.
+	backlight {
+		type = "soft";
+	};
+
+	// PM6150 (slave 0) PON at 0x800: power and volume down. Volume up: GPIO2 of the PM6150L (slave 4, 0xc100).
+	// (The generator chose the PM6150L's PON, 0x408: it has no keys.)
+	buttons {
+		pon = <0x008>;
+		pon-name = "the PM6150's power-on block";
+		volume-up = <0x4c1>;
+		volume-up-name = "GPIO2 of the PM6150L";
+	};
+
+	rtc {
+		peripheral = <0x060>;
+		name = "the PM6150's RTC";
+	};
+
+	// CONFIRM: cont_splash_region starts at 0x9c000000; the loader prints "display W x H at ADDRESS", which must say
+	// 1080 x 2460 at this address. The loader knows the phone by it.
+	loader {
+		fb-base = <0x9C000000>;
+	};
+
+	// First runs: every optional driver off. PPI 3 = interrupt 19 is the virtual timer (arm,armv8-timer).
+	// CONFIRM: `fastboot getvar product` answers "hanoip".
+	boot {
+		fastboot-product = "hanoip";
+		cpus = <8>;
+		bootargs = "vtimer_intid=19", "gpu=0", "metal=0", "wifi=0", "adsp=0", "sound=0", "cam=0", "bt=0",
+		           "battery=0", "buttons=0", "touchscreen=0";
+	};
+};

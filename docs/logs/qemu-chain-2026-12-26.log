@@ -1,0 +1,170 @@
+Bloblist at 0 not found (err=-2)
+alloc space exhausted ptr 400 limit 0
+Bloblist at 0 not found (err=-2)
+
+
+U-Boot Tauchgang 2026.01-rc3-gf8c04469e828-dirty (Dec 26 2026 - 17:25:09 +0000)
+
+DRAM:  6 GiB
+using memory 0x1be659000-0x1bf699000 for malloc()
+Core:  51 devices, 14 uclasses, devicetree: board
+Flash: 64 MiB
+Loading Environment from Flash... *** Warning - bad CRC, using default environment
+
+In:    serial,usbkbd
+Out:   serial,vidconsole
+Err:   serial,vidconsole
+No USB controllers found
+Net:   No ethernet found.
+
+Hit any key to stop autoboot:  0 
+[oosexgang] hakios: container 1692 bytes into the ramdisk
+[oosexgang] hakios: payload of 22703384 bytes at 0xf0000000
+[oosexgang] hakios: loader of 91136 bytes at 0x1bd510000
+loader:  91136 bytes at 0x1bd510000
+payload: 22703384 bytes at 0xf0000000
+ramdisk: 22804124 bytes at 0x48000000 (from ABL)
+Cannot persist EFI variables without system partition
+Missing TPMv2 device for EFI_TCG_PROTOCOL
+Missing RNG device for EFI_RNG_PROTOCOL
+Booting <NULL>
++--------------------------------------------------+
+|  HakiOS                                          |
++--------------------------------------------------+
+  Open XNU boot environment  /  POCO X5 Pro
+
+XNULOADER v3  |  UEFI recovery
+CurrentEL=1 MIDR=414fd0b1 MMFR0=101122 CNTFRQ=62500000 image=1bc363000
+platform qemu-virt
+payload entry 'kernel' size 11a6c88
+payload entry 'ramdisk' size 400000
+payload entry 'cmdline' size 11
+kernel va fffffff007004000..fffffff008650000 entry fffffff0075864a8
+largest free block f4000000 size c8000000
+phys window f4000000 size c8000000, claim status 0
+low DMA memory e8000000
+kernel loaded at pa f7004000..f8650000
+pac: the kernel has no __DATA,__pac_keys section: no keys, nothing to sign
+ramdisk at pa f8650000 size 400000
+return slot patched at f75877f0, checkpoint 0
+identity: serial number YCHDG3Z90L, ECID ded28d0b4a9f4 (a random one: another device at every boot; identity= keeps one, tools/identity.py)
+cores for the kernel, in the order it takes them: 0 1
+device tree f8a50000 len 3360, boot_args f8a60000, top f8a64000
+cmdline: debug=0x8 serial=3 lowdma=0xe8000000 lowdma_mb=128 -v cpus=2 rd=md0
+jumping to f75864a8
+Darwin Kernel Version 12377.121.6: Sat Dec 26 17:13:44 UTC 2026; root:xnu-12377-hakios/BUILD/obj/DEVELOPMENT_ARM64_BCM2837
+scale_setup: max_mem_actual 0xc7f00000 sane_size 0xc345f000 serverperfmode 0 scale 2 base 512 -> task_max 1024 thread_max 5120
+pmap_startup() init/release time: 79580 microsec
+vm_page_bootstrap: 199146 free pages, 5590 wired pages
+VM bootstrap: 60 maps, 256 entries and 64 nodes available
+Enable all vm_debug options with boot-arg vm_debug=1
+Maximum number of VM swap files: 5
+zones                   : 0xfffffff10a504000 - 0xfffffff70a504000 (24G)
+gIOKitPageableFixed     : 0xfffffff70a504000 - 0xfffffff76a504000 (1536M)
+ipc_kernel_copy_map     : 0xfffffff76a504000 - 0xfffffff76ad04000 (8M)
+bsd_pageable            : 0xfffffff76ad04000 - 0xfffffff76bf4c000 (18M)
+bufferhdr               : 0xfffffff76bf4c000 - 0xfffffff76c1a0000 (2384K)
+zone_meta               : 0xfffffff76c1a0000 - 0xfffffff76e2e8000 (33M)
+kmem_ptr_range_0        : 0xfffffff76e2e8000 - 0xfffffff89a130000 (4798M)
+kmem_data_private_range : 0xfffffff89a130000 - 0xfffffff9c5f74000 (4798M)
+kmem_io                 : 0xfffffff9c5f74000 - 0xfffffffa05f74000 (1024M)
+ipc_kernel_map          : 0xfffffffa05f74000 - 0xfffffffa07f74000 (32M)
+compressor              : 0xfffffffa07f74000 - 0xfffffffacfeb8000 (3199M)
+mb                      : 0xfffffffacfeb8000 - 0xfffffffad3eb8000 (64M)
+kmem_data_shared_range  : 0xfffffffad3eb8000 - 0xfffffffbffcfc000 (4798M)
+vm: "vm_compressor_mode" is 2
+zone_init: map VM    0xfffffff10a504000:0xfffffff1f0b68000 (3686M, 3686M usable)
+zone_init: map RO    0xfffffff1f0b68000:0xfffffff23d83c000 (1228M, 1228M usable)
+zone_init: map GEN0  0xfffffff23d83c000:0xfffffff323ea0000 (3686M, 3686M usable)
+zone_init: map GEN1  0xfffffff323ea0000:0xfffffff40a504000 (3686M, 3686M usable)
+zone_init: map GEN2  0xfffffff40a504000:0xfffffff4f0b6c000 (3686M, 3686M usable)
+zone_init: map GEN3  0xfffffff4f0b6c000:0xfffffff5d71d4000 (3686M, 3686M usable)
+zone_init: map DATA  0xfffffff5d71d4000:0xfffffff70a504000 (4915M, 4915M usable)
+zone_init: metadata  0xfffffff76c1b0000:0xfffffff76d9b0000 (24M)
+zone_init: metabits  0xfffffff76d9b0000:0xfffffff76e2d8000 (9M)
+zone_init: extra     0:0 (0B)
+Unable to find vm tag  for btlog
+VM bootstrap done: 58 maps, 232 entries and 60 nodes left
+standard timeslicing quantum is 10000 us
+standard background quantum is 2500 us
+Long logs support configured: size: 16384
+Firehose configured: 16 chunks, 8 io pages
+OSLog stream configured: stream: 8192 bytes, cache: 2112 bytes
+OSLog stream verification: 0
+Log queues configured: slot count: 18, per-slot size: 32768, total size: 589824
+[trap_telemetry] trap_telemetry_init
+mig_table_max_displ = 90 mach_kobj_count = 381
+kdp_core zlib memory 0x8000
+Serial requested, consistent debug disabled or debug boot arg not present, configuring debugging over serial
+iBoot version: iBoot-8422.100.650
+iBoot Stage 2 version: 
+IONVRAM.cpp:start:1447 - ...
+IONVRAM.cpp:initImageFormat:1586 - NVRAM size is 8192 bytes
+IONVRAM.cpp:getNVRAMProperties:1340 - _bankSize=0x2000, _bankCount=0x1, _currentBank=0
+IONVRAMCHRPHandler.cpp:unserializeImage:487 - NVRAM : commonPartitionOffset - 0x30, commonPartitionSize - 0x1fd0, systemPartitionOffset - 0xffffffff, systemPartitionSize - 0
+IONVRAMCHRPHandler.cpp:unserializeVariables:584 - _commonSize 0x1fd0, _systemSize 0
+IONVRAM.cpp:handleEphDM:1373 - ephemeral-data-mode not supported
+minicrypto: registered (md5, sha1, sha2, hmac, aes-ecb/cbc/ctr, hmac-drbg prng with chacha20 per CPU); no xts/gcm, no RSA; des, 3des and chacha20-poly1305 refused
+vm: creating swapout thread
+vm: creating swapfile creation thread
+vm: creating swapfile GC thread
+lockdown_mode: lockdown mode in nvram is off
+calling mpo_policy_init for vnguard
+Security policy loaded: Guarded vnode policy (vnguard)
+calling mpo_policy_init for AMFI
+Security policy loaded: Apple Mobile File Integrity (stand-in) (AMFI)
+calling mpo_policy_init for Sandbox
+Security policy loaded: Seatbelt sandbox policy (stand-in) (Sandbox)
+No POST boot-arg set.
+IOServicePH::kIOMessageSystemCapabilityChange: will 0xf->0xf
+IOServicePH::systemPowerChange to 0x30
+IOServicePH::kIOMessageSystemCapabilityChange: did 0xf->0xf
+GenericARMPE: platform "device-tree"
+GenericARMCPU: cpu 0 (phys id 0x0) registered
+GenericARMCPU: cpu 1 (phys id 0x1) registered
+Copyright (c) 1982, 1986, 1989, 1991, 1993
+	The Regents of the University of California. All rights reserved.
+
+MAC Framework successfully initialized
+using 3999 buffer headers and 3999 cluster IO buffer headers
+ktriage_register_subsystem_strings: set subsystem 8 strings
+mbinit: done [64 MB total pool size, (42/21) split]
+New aio workqueue implementation selected
+dlil_init: Waiting for all the create dlil kernel threads to get scheduled at least once.
+dlil_init: All the created dlil kernel threads have been scheduled at least once. Proceeding.
+ifnet_attach: All kernel threads created for interface lo0 have been scheduled at least once. Proceeding.
+skip attaching fsw to lo0 using legacy TX model
+Added memory device md0/rmd0 (01000000/0E000000) at FFFFFFF008650000 for 0000000000400000
+BSD root: md0, major 1, minor 0
+spec_open : si_devbsdunit initialized to (0), throttle_mask is (0x0), isssd is (0)
+apfs: device 1,0: requests to it are taken one by one (apfs_cheap=0: put together)
+apfs: 2 threads on a request of many pieces (1 helper)
+apfs: volume 0 "Root" of container 0 (at 0 MB): 2 files, 5 directories, 44 blocks of 4096 used
+board: qemu-virt (QEMU virt (aarch64)): virtio
+rtc: this board's board file names no clock of a PMIC (rtc { }): none read
+backlight: board qemu-virt, backend none, level 600
+thermal: this board's file has no thermal { } (arch/arm64/boot/dts/NAME/board.dts): nothing read
+No POST boot-arg set.
+vm: initializing swap
+vm: starting swapout thread
+vm: starting swapfile creation thread
+vm: starting swapfile GC thread
+VM Swap Subsystem is ON
+vm_pageout_iothread_internal: WARN: failed to bind thread to pset type; does the hardware topology match expectations?
+load_init_program: attempting to load /usr/appleinternal/sbin/launchd.development
+load_init_program: attempting to load /sbin/launchd
+apfs: pagein asks for 16384 bytes at a time (page size 16384)
+
+================================================================
+  user space: /sbin/launchd, pid 1, a program of this repository
+================================================================
+  kernel     Darwin Kernel Version 12377.121.6: Sat Dec 26 17:13:44 UTC 2026; root:xnu-12377-hakios/BUILD/obj/DEVELOPMENT_ARM64_BCM2837
+  release    12377.121.6
+  board      qemu-virt (QEMU virt (aarch64))
+  processors 2
+  memory     3199 MB
+  machine    arm64
+  the kernel ran exec, devfs and the console for it: all is well.
+================================================================
+a shell on the console: help lists what it can do
+# 

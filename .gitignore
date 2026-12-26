@@ -1,0 +1,10 @@
+out/
+*.img
+*.dtb
+*.dtbo
+*.ipsw
+*.im4p
+kernelcache*
+*.bin
+*.hkub
+__pycache__/

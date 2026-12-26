@@ -1,0 +1,64 @@
+/dts-v1/;
+
+// SM7150 as the Moto G60 has it. Sources, for every value: the phone's own Android device tree (base DTB from
+// vendor_boot + the hanoip overlay from dtbo, PixelOS 17.0-20261209) and the Motorola 4.14 kernel's drivers.
+// docs/HARDWARE.md lists value by value where each was read.
+/ {
+	name = "sm7150";
+	description = "Qualcomm Snapdragon 732G (SM7150-AC, sdmmagpie)";
+
+	clocks {
+		gcc = <0x00100000>;             // clock-controller@100000
+		gcc-disp-ahb-cbcr = <0xb00c>;   // gcc_disp_ahb_clk (gcc-sdmmagpie.c)
+		dispcc = <0x0af00000>;          // clock-controller@af00000
+		dispcc-mdss-gdscr = <0x3000>;   // mdss_core_gdsc (sdmmagpie-gdsc.dtsi: 0xaf03000)
+		dispcc-mdss-ahb-cbcr = <0x2080>; // disp_cc_mdss_ahb_clk (dispcc-sdmmagpie.c)
+		dispcc-mdss-pclk0-cbcr = <0x2004>; // disp_cc_mdss_pclk0_clk
+		dispcc-mdss-mdp-cbcr = <0x200c>; // disp_cc_mdss_mdp_clk
+	};
+
+	display {
+		dsi0 = <0x0ae94000>;            // "dsi_ctrl"
+	};
+
+	// The TLMM is in tiles: west 0x03500000, north 0x03900000, south 0x03d00000 (pinctrl-sdmmagpie.c). This key takes
+	// one base; the north tile is what the other SM7150 port uses. No feature of this board drives a pin yet: before one
+	// does, check which tile its pins are in. (The generator's 0x62b40000 was the audio subsystem's pins, not these.)
+	pins {
+		tlmm = <0x03900000>;
+	};
+
+	spmi {
+		core = <0x0c440000>;
+		cnfg = <0x0c40a000>;
+		observer = <0x0e600000>;
+		ee = <0>;
+		channels = <0x0c600000>;
+	};
+
+	thermal {
+		tsens = <0x0c263000 0x0c265000>;
+	};
+
+	// qcom,cpucc@18321000 (qcom,clk-cpu-osm-sdmmagpie): osm_pwrcl_base 0x18323000 and osm_perfcl_base 0x18325800, 0x1400
+	// each. The layout "osm" is the one the Pixel 4a port (same SoC) reports working. Not used until "cpufreq-epss" is listed.
+	cpufreq {
+		block = "osm";
+		epss = <0x18323000>;
+		epss-domain-size = <0x1400>;
+		domains = <0x18323000 0x18325800>;
+		domain-cores = <6 2>;
+	};
+
+	platform {
+		io-base = <0x00400000>;         // the window the Snapdragon 7-series ports use; it covers every block above
+		io-size = <0x3fc00000>;
+		gic-dist = <0x17a00000>;
+		gic-redist = <0x17a60000>;
+		ufs = <0x01d84000>;
+		psci = "smc";
+		cores = <8>;
+		core-shift = <8>;
+		small-cores = <0x3f>;           // cpu0-5 capacity 0x400, cpu6-7 0x6cc
+	};
+};

@@ -1,0 +1,44 @@
+# hanoip's hardware values and their sources
+
+**DT**: the ROM's tree (base from `vendor_boot`, overlay from `dtbo`, PixelOS 17.0-20261209, SHA-256 checked against the release).
+**K**: Motorola's 4.14 kernel source, `android_kernel_motorola_sm6150`. None was read on a running phone.
+
+| What | Value | Source |
+| --- | --- | --- |
+| Interrupt controller | dist 0x17a00000, redist 0x17a60000 | DT |
+| Cores | 8, number at bit 8; 0-5 small, 6-7 big | DT |
+| Timer | PPI 1 2 3 0, 19.2 MHz; virtual = PPI 3 = interrupt 19 | DT |
+| UFS | 0x01d84000 | DT |
+| SPMI | core 0x0c440000, cnfg 0x0c40a000, obsrvr 0x0e600000, chnls 0x0c600000 | DT |
+| TSENS | 0x0c263000, 0x0c265000 | DT |
+| GCC, DISPCC, DSI0 | 0x00100000, 0x0af00000, 0x0ae94000 | DT |
+| Display clock offsets | 0xb00c; 0x3000, 0x2080, 0x2004, 0x200c | K: gcc-, dispcc-sdmmagpie.c, sdmmagpie-gdsc.dtsi |
+| TLMM tiles | west 0x03500000, north 0x03900000, south 0x03d00000 | K: pinctrl-sdmmagpie.c |
+| CPU frequency (OSM) | 0x18323000 and 0x18325800, 0x1400 each | DT: cpucc@18321000 |
+| Power, volume down | PM6150, slave 0, 0x800 | DT |
+| Volume up | PM6150L GPIO2 | DT |
+| RTC | PM6150, 0x6000 | DT |
+| Panel | Tianma ILI7807S, 1080 x 2460, video mode; light from the PM6150L's WLED | DT |
+| Framebuffer | region 0x9c000000, 0x1700000 bytes | DT. **To confirm on the phone** |
+| Touch | Ilitek, SPI at 0x00a80000 (SPI 0x161), 12 MHz, reset GPIO 8, interrupt GPIO 9 | DT |
+| Speaker amplifier | Awinic aw882xx, I2C 0x34, reset GPIO 43, interrupt GPIO 91 | DT |
+| Debug UART | 0x00a88000 | DT |
+| Boot image | header 3, 4096-byte pages, separate vendor_boot; 64 MiB boot partition | ROM images, BoardConfig.mk |
+
+`platform { io-base, io-size }` is the window the other Snapdragon 7-series ports use, not a value of the tree.
+The "osm" register layout is taken from the Pixel 4a port's report on the same SoC.
+
+## Wrong guesses of the generator, corrected
+
+`tools/boards.py new` started the package. These it had wrong or could not back up:
+
+- `pins { tlmm = 0x62b40000 }`: the audio subsystem's pins, not the TLMM.
+- `buttons { pon = 0x408 }`: the PM6150L's power-on block, which has no keys. It is 0x008.
+- `mic { codec-reset = 29 }`: no source found. Removed.
+- The panel was named as the "simulator" one.
+
+## Memory
+
+`tools/check_reservations.py` holds U-Boot's tree against the phone's 22 fixed regions; all three revisions pass. Two differ from
+the Pixel 4a: `removed_region` is larger (0x4100000), and Motorola adds 0xaefa1800, 0xaefa2000, 0xaefd2000 and ramoops at
+0xaf000000.

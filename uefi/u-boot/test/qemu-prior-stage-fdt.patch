@@ -1,0 +1,11 @@
+--- a/board/emulation/qemu-arm/qemu-arm.c
++++ b/board/emulation/qemu-arm/qemu-arm.c
+@@ -147,7 +147,7 @@
+ int board_fdt_blob_setup(void **fdtp)
+ {
+ 	/* QEMU loads a generated DTB for us at the start of RAM. */
+-	*fdtp = (void *)CFG_SYS_SDRAM_BASE;
++	*fdtp = (void *)get_prev_bl_fdt_addr();
+ 
+ 	return 0;
+ }

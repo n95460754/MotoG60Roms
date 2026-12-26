@@ -1,0 +1,51 @@
+--- a/cmd/hakios.c
++++ b/cmd/hakios.c
+@@ -239,6 +239,37 @@
+ 	return end;
+ }
+ 
++/*
++ * A boot image with header version 3 or 4: ABL puts the vendor_boot partition's ramdisk in front of the image's own, back
++ * to back, so the container starts wherever that one ends (byte 1692 on the Moto G60). Looks for a container whose table
++ * makes sense, and moves it down to an aligned address; what is overwritten is the end of the vendor ramdisk.
++ */
++static int find_container(ulong *addr, ulong *size)
++{
++	u8 *data = map_sysmem(*addr, *size);
++
++	for (ulong off = 1; off + sizeof(struct hkub_header) + sizeof(struct hkub_entry) <= *size; off++) {
++		struct hkub_header h;
++		ulong pad;
++
++		if (data[off] != 'H' || memcmp(data + off, "HKUB", 4))
++			continue;
++		memcpy(&h, data + off, sizeof(h));
++		if (h.version != HKUB_VERSION || !h.count || h.count > 16 ||
++		    h.header_size != sizeof(h) + h.count * sizeof(struct hkub_entry) || h.header_size > *size - off)
++			continue;
++		pad = (*addr + off) & 15;
++		if (pad > off)
++			continue;
++		memmove(data + off - pad, data + off, *size - off);
++		printf("[oosexgang] hakios: container %lu bytes into the ramdisk\n", off);
++		*addr += off - pad;
++		*size -= off;
++		return 0;
++	}
++	return -ENOENT;
++}
++
+ static int do_hakios_load(struct cmd_tbl *cmdtp, int flag, int argc, char *const argv[])
+ {
+ 	ulong addr, size;
+@@ -269,6 +300,10 @@
+ 		}
+ 	} else if (abl_ramdisk(&addr, &size)) {
+ 		return CMD_RET_FAILURE;
++	} else if (size >= 4) {
++		magic = *(const u32 *)map_sysmem(addr, 4);
++		if (magic != HKUB_MAGIC && magic != XNUP_MAGIC)
++			find_container(&addr, &size);
+ 	}
+ 	if (size < 4)
+ 		return CMD_RET_FAILURE;
