@@ -17,6 +17,9 @@ The drivers come from the Pixel 4a port of HakiOS, `lopro104/hakios_kernel_googl
 | Wi-Fi | `wifi-wcn3990` | Same radio, same five supplies. Memory addresses patched, the modem's file area in a new place. The board data file has to be this phone's |
 | Audio DSP | `sm7150_adsp` | **Memory address differs** |
 | Speaker | `speaker-aw88258`, **new**: `drivers/speaker/` | Written, tested with a model of the chip, passes the compiler's check. Needs the audio DSP running |
+| Headphone jack | `jack-wcd937x`: the Pixel's `sm7150_jack.c`, changed | Same codec, addresses, pins and interrupt. The microphone supply is 2.8 V here (2.7 there), and the limits that tell a headset from headphones differ. Passes the compiler's check |
+| Microphone | `mic-wcd937x`, **new**: `drivers/audio/` | Written, tested with a model of the codec and its bus, passes the compiler's check. The Pixel's microphone chip is not in this phone |
+| Sensors | `sensors-sm7150` | The audio DSP runs them, as on the Pixel. Same channels. Needs this phone's own settings files: `tools/collect-sensor-files.sh` |
 | Vibration | `haptic-pm6150`, **new**: `drivers/haptic/` | Written, tested with a model of the supply, passes the compiler's check |
 | Brightness | `backlight { type = "wled" }`, **new**: `drivers/backlight/` | Written, tested with a model of the chip, passes the compiler's check |
 | Torch | `torch-pm6150l`, changed | Same module and current (300 mA), but the rear LED is on **channel 0 only**; the Pixel lights two. Patched, passes the compiler's check |
@@ -76,7 +79,35 @@ the driver, so a misreading of that source would not show.
 - **At least 20 dB down, always.** Android protects the loudspeaker with an algorithm in the DSP that is not there under
   HakiOS. Do not raise the ceiling without that protection.
 - The chip's one-time memory (registers 0x72 to 0x77) can never be written, whatever the tuning file says.
-- With this feature listed, the Pixel's microphone chip and headphone jack are left alone: those pins are something else here.
+- With this feature listed, the Pixel's microphone chip is left alone: its pins are something else here.
+- No driver of the jack or the microphone starts unless its own feature is listed too.
+
+## Headphone jack
+
+- The WCD937x codec, on the audio DSP's SoundWire bus (`wcd937x { }` in `board.dts`). `jack=1` with `adsp=9`: the sound goes to the
+  plug while one is in. `jack=0`, as in `board.dts` for the first runs, switches it off.
+- 116 to 2700 mV on the plug's microphone ring: a headset. Anything else: headphones. Only its sound is used: **the microphone of a headset is not**.
+- The buttons on a headset's cable do nothing.
+- The volume (-14 dB at most) and the volume levelling in the codec are the Pixel 4a's; Motorola leaves the levelling off. How loud
+  that is here is not known: do the first test with the headphones out of your ears.
+
+## Microphone
+
+- One microphone, the one Android uses for calls and recordings (`handset-mic`: the codec's third input, supply 3). The others are not used.
+- `mic=1` sets the way from the microphone to the DSP up for a second, reads it back and undoes it: nothing is recorded. `mic=2` is the
+  microphone for Darwin. Off without either.
+- The jack and the microphone share one bus, so one thread does both. It switches the microphone off when no program has it open.
+- Twelve of the codec's registers can be written. A step that fails undoes all of it.
+
+## Sensors
+
+- Motion, light, proximity and compass hang on the audio DSP, which runs their drivers itself. HakiOS gives it files and asks it
+  for values: nothing about a sensor chip is written in the kernel.
+- The files are this phone's: `tools/collect-sensor-files.sh OUT` copies them from Android over USB. It only reads, and says what is missing.
+  Do not commit them.
+- `sns=1` lists what the DSP offers. `fastrpc=1 sns=2` are the sensors for Darwin, with HakiOS's `hakios-fastrpc` and `hakios-sensors` running.
+- Which way is up comes from those files. Whether it is right on this phone can only be seen on the phone.
+- The factory's calibration is in a partition that needs root to read. It is not copied: the values may be a little off.
 
 ## Brightness
 
@@ -136,20 +167,24 @@ gcc -std=gnu11 -Wall -Wextra -g -fsanitize=address,undefined tests/aw88258_test.
 gcc -std=gnu11 -Wall -Wextra -g -fsanitize=address,undefined tests/wled_test.c -o /tmp/w && /tmp/w
 gcc -std=gnu11 -Wall -Wextra -g -fsanitize=address,undefined tests/pm6150_battery_test.c -o /tmp/b && /tmp/b
 gcc -std=gnu11 -Wall -Wextra -g -fsanitize=address,undefined tests/camera_look_test.c -o /tmp/c && /tmp/c
+gcc -std=gnu11 -Wall -Wextra -g -fsanitize=address,undefined tests/wcd937x_mic_test.c -o /tmp/m && /tmp/m
+tests/collect_sensor_files_test.sh
 ```
 
 26 December 2026: all ok: 22 checks for the vibration, 26 for the speaker (three with a real tuning file), 25 for the
-brightness, 19 for the battery's limits and curves, 11 for the camera. The models were written from the same source as the drivers: a misreading of it would not show.
-The flashlight's change has no test of its own, nor have the memory address of Wi-Fi and the wiring of Bluetooth.
+brightness, 19 for the battery's limits and curves, 11 for the camera, 26 for the microphone and the plug's voltages, 7 for the sensor files' collector
+(with a stand-in for the phone). The models were written from the same source as the drivers: a misreading of it would not show.
+The flashlight's change has no test of its own, nor have the jack's sound, the sensors, the memory address of Wi-Fi and the wiring of Bluetooth.
 
 Of the kernel tree's own host tests, those for the brightness, battery, camera, modem, board and driver list pass with the patches (118
 scenarios), as do its board, tool and Kconfig tests. They found that patches 0001 to 0003 had left the tree's documents
-and one table behind; `0004` puts that right.
+and one table behind; `0004` puts that right. With `0005` the tests for the audio DSP, the sound
+device, the microphone device, boards and driver list (85 scenarios) and the board and tool tests pass.
 
 ## Into the kernel tree
 
 On `lopro104/hakios_kernel_google_sunfish` at `0e73d73`: copy the files in all directories of `drivers/`
-to `drivers/board/`, `device/hanoip` to `arch/arm64/boot/dts/hanoip`, and apply `patches/kernel/0001` to `0004`
+to `drivers/board/`, `device/hanoip` to `arch/arm64/boot/dts/hanoip`, and apply `patches/kernel/0001` to `0005`
 in order. They apply cleanly, and `tools/boards.py check` and `tools/kconfig.py check` pass, also with the new features listed.
 
 `kernel/syntax-check.sh` with Apple's XNU 12377.121.6, 26 December 2026: ok, 140 files compile (syntax, types, formats), all

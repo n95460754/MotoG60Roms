@@ -98,5 +98,8 @@ A feature goes into `features` in `device/hanoip/board.dts` only after its own t
 | 11 | Camera, who is there | `cam=1` | driver written, built into the kernel; no pictures |
 | 12 | Wi-Fi | `mpss=1`, then `mpss=1 wlanprobe=8`, with the phone's own firmware | addresses patched, built into the kernel |
 | 13 | Bluetooth | `bt=-1`; with the modem running `bt=1`, `bt=2` | wired in `board.dts`, not run |
-| 14 | GPU, sensors | one by one | to port |
+| 14 | Headphone jack | after the speaker: `adsp=9 jack=1`. Plug headphones in **at arm's length, not in the ears**, quiet sound first; `sysctl kern.hakios.jack_log` says what was seen | driver changed for this phone, built into the kernel |
+| 15 | Microphone | `adsp=9 mic=1` (the path is set up and read back, nothing is recorded), then `mic=2` and a recording | driver written, built into the kernel |
+| 16 | Sensors | `tools/collect-sensor-files.sh`, then `adsp=4 sns=1` (a list), then `adsp=9 fastrpc=1 sns=2`: turn the phone, cover the light sensor | set up, built into the kernel |
+| 17 | GPU | by itself | to port |
 | Last | Storage | read only first; ask the owner before any write | off |

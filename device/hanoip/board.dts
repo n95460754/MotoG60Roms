@@ -99,6 +99,15 @@
 		reset-pins = <0x03900000>;
 	};
 
+	// The WCD937x codec (qcom,wcd937x_codec, its reset on pin 24) of the 3.5 mm jack and of the phone's own microphone:
+	// qcom,cdc-micbias1-mv, 2 and 3; qcom,msm-mbhc-hs-mic-min-threshold-mv and -max-, in all three board revisions. The
+	// buses, pins and the wake interrupt are as on the Pixel 4a (sm7150_jack.c). For the drivers "jack-wcd937x" and
+	// "mic-wcd937x" (drivers/audio), not yet run on the phone.
+	wcd937x {
+		mic-bias-millivolts = <2800 2800 2800>;
+		headset-millivolts = <116 2700>;
+	};
+
 	rtc {
 		peripheral = <0x060>;
 		name = "the PM6150's RTC";
@@ -116,6 +125,7 @@
 		fastboot-product = "hanoip";
 		cpus = <8>;
 		bootargs = "vtimer_intid=19", "gpu=0", "metal=0", "wifi=0", "adsp=0", "sound=0", "cam=0", "bt=0",
-		           "battery=0", "pm6150_battery=0", "backlight=0", "buttons=0", "touchscreen=0";
+		           "battery=0", "pm6150_battery=0", "backlight=0", "buttons=0", "touchscreen=0", "jack=0", "mic=0",
+		           "fastrpc=0", "sns=0";
 	};
 };

@@ -67,7 +67,8 @@ command fails exactly so and the fixed one boots.
 | Storage | UFS | Exists. Stays off until everything before it works |
 | Battery, charging | PM6150 | `battery-pm6150` of the `sunfish` port with this phone's cell: not yet run |
 | Camera | S5KHM2 or OV64B and three more | The sensors can be asked who they are. Pictures need settings only Motorola's closed libraries have |
-| Sensors, modem | Not studied in depth | Last |
+| Sensors | The audio DSP runs them, as on the Pixel 4a; the settings files come from the phone | Set up, not run |
+| Modem | Not studied in depth | Last |
 
 ## Risks to the project
 

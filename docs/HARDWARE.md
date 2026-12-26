@@ -27,6 +27,9 @@
 | Bluetooth | UART 0x0088c000, pins 38-41 (south tile), interrupt 604; clocks 0x17004, 0x17008, 0x173c0, votes 9 8 6 7 13 of 0x5200c | DT, gcc-sdmmagpie.c, pinctrl-sdmmagpie.c |
 | Wi-Fi supplies | PM6150 L9; PM6150L L1, L2, L10, L11 | DT: icnss |
 | Compute DSP's memory | 0x93900000, 0x1e00000, no-map | DT |
+| Jack and microphone codec | WCD937x on SoundWire, reset pin 24, microphone supplies 2800 mV, headset 116 to 2700 mV | DT: qcom,wcd937x_codec, qcom,cdc-micbias1-mv to 3, qcom,msm-mbhc-hs-mic-min- and max-threshold-mv |
+| Main microphone | Codec input AMIC3, supply 3, converter 2; DSP port 0xb037 | mixer_paths.xml: amic3, handset-mic; kernel: wcd937x.c, tx-macro.c |
+| Sensors | On the audio DSP; ICM4x6xx or LSM6DSO, TMD2755, AK991x or MMC56x3x | the vendor files' etc/sensors/config |
 | Cameras: I2C pins, clock, reset | 0: 17/18, MCLK0, 23. 1: 27/28, MCLK2, 25. 2: 19/20, MCLK3, 26. 3: 19/20, MCLK1, 24 | DT: qcom,cam-sensor@0 to @3 |
 | Debug UART | 0x00a88000 | DT |
 | Boot image | header 3, 4096-byte pages, separate vendor_boot; 64 MiB boot partition | ROM images, BoardConfig.mk |
