@@ -39,6 +39,35 @@
 		reset = <8>;
 	};
 
+	// The motor's supply (qcom,vibrator@5300 on the PM6150's slave 1), and its two voltages. For the driver "haptic-pm6150"
+	// (drivers/haptic), not in `features` until it has run on the phone.
+	vibrator {
+		supply = <0x153>;
+		millivolts = <3000>;
+		overdrive-millivolts = <3544>;
+	};
+
+	// The flash LED module of the PM6150L (qcom,leds@d300 on slave 5) and its temperature alarm (0x2400 on slave 4). The
+	// rear cameras' torch-source is led:torch_0 alone: channel 0, 300 mA, in all three board revisions. Channel 1
+	// belongs to camera-flash@2. (The Pixel 4a lights both.) For the driver "torch-pm6150l", not yet run on the phone.
+	torch {
+		flash = <0x5d3>;
+		alarm = <0x424>;
+		channels = <1>;
+	};
+
+	// awinic,aw882xx_smartpa on i2c@888000 "qupv3_se2_i2c": pins 34 and 35, in the TLMM's south tile; reset is pin 43, in
+	// the north tile (pinctrl-sdmmagpie.c). Its sound port is the secondary MI2S (afe-rx-portid 0x1002, LPASS's pins 8 to
+	// 11), as on the Pixel 4a. For the driver "speaker-aw88258" (drivers/speaker), not yet run on the phone.
+	amplifier {
+		sda = <34>;
+		scl = <35>;
+		reset = <43>;
+		address = <0x34>;
+		bus-pins = <0x03d00000>;
+		reset-pins = <0x03900000>;
+	};
+
 	rtc {
 		peripheral = <0x060>;
 		name = "the PM6150's RTC";

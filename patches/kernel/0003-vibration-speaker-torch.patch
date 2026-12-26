@@ -1,0 +1,587 @@
+diff --git a/drivers/board/Kconfig b/drivers/board/Kconfig
+index 27c8f80..7fb4f9a 100644
+--- a/drivers/board/Kconfig
++++ b/drivers/board/Kconfig
+@@ -283,6 +283,7 @@ config HAPTIC
+ 	bool "The vibration motor's driver chip"
+ 	default y
+ 	select QCOM_TLMM
++	select QCOM_SPMI
+ 	help
+ 	  The haptic driver chip on I2C and the motor Darwin plays (board/haptic.c, haptic=).
+ 
+diff --git a/drivers/board/board.c b/drivers/board/board.c
+index c2d2382..b4982f3 100644
+--- a/drivers/board/board.c
++++ b/drivers/board/board.c
+@@ -60,7 +60,7 @@ hakios_board(void)
+ }
+ 
+ bool
+-hakios_board_has(uint32_t feature)
++hakios_board_has(uint64_t feature)
+ {
+ 	const struct hakios_board *board = hakios_board();
+ 
+@@ -102,7 +102,7 @@ features_text(const struct hakios_board *board, char *text, size_t size)
+ 
+ 	text[0] = 0;
+ 	for (unsigned bit = 0; board != NULL && bit < hakios_feature_count; bit++) {
+-		if (board->features & (1u << bit)) {
++		if (board->features & (1ull << bit)) {
+ 			at += (size_t)snprintf(text + at, size - at, "%s%s", at ? " " : "", hakios_feature_names[bit]);
+ 			if (at >= size) {
+ 				break;
+diff --git a/drivers/board/board.h b/drivers/board/board.h
+index 536df69..c54b55c 100644
+--- a/drivers/board/board.h
++++ b/drivers/board/board.h
+@@ -74,6 +74,8 @@ enum {
+ 	HAKIOS_HAS_BLUETOOTH_WCN6750 = 1u << 28, /* a WCN6750's Bluetooth on serial engine 7 of the first QUP, BT_EN on pin 85,
+ 	                                         * as redwood has it (board/bt_wcn6750.c, board/bt_host.c) */
+ 	HAKIOS_HAS_TOUCH_ILI7807S  = 1u << 30,  /* an Ilitek ILI7807S on SPI, wired as touch { } says (board/ili7807s.c) */
++	HAKIOS_HAS_HAPTIC_PM6150   = 1u << 31,  /* a motor on a PM6150's vibrator supply (board/haptic_pm6150.c) */
++	HAKIOS_HAS_SPEAKER_AW88258 = 1ull << 32, /* one Awinic AW88258 on I2C behind an SM7150's audio DSP (board/aw88258.c) */
+ 	HAKIOS_HAS_CAMERA_SM7150   = 1u << 29,  /* an SM7150's camera blocks with the Pixel 4a's sensors (IMX363, IMX355) and
+ 	                                         * camera PMIC (SLG51000), as the Pixel 4a has them (board/camera_sm7150.c) */
+ 	HAKIOS_HAS_CPUFREQ_SCMI = 1u << 16,     /* CPU performance queries via SCMI */
+@@ -107,7 +109,7 @@ struct hakios_board {
+ 	const char *name;                       /* /chosen/darwin-board */
+ 	const char *description;
+ 	const char *soc;
+-	uint32_t features;                      /* HAKIOS_HAS_* */
++	uint64_t features;                      /* HAKIOS_HAS_* */
+ 
+ 	/* the clocks the display block's registers need (soc: clocks { }) */
+ 	struct {
+@@ -333,6 +335,20 @@ struct hakios_board {
+ 		uint32_t serial_engine, wrapper;
+ 	} bt_wcn6750;
+ 
++	/* a motor on the PMIC's vibrator supply (board: vibrator { }); a peripheral as in buttons { } */
++	struct {
++		uint16_t supply;
++		uint16_t millivolts;            /* while it runs */
++		uint16_t overdrive_millivolts;  /* for its first 30 ms */
++	} vibrator;
++
++	/* the one amplifier behind an SM7150's audio DSP (board: amplifier { }) */
++	struct {
++		uint8_t sda, scl, reset;        /* pins of the SoC; reset high: the chip runs */
++		uint8_t address;                /* on I2C */
++		uint32_t bus_pins, reset_pins;  /* where the halves of the pin controller are that have those pins' registers */
++	} amplifier;
++
+ 	/* the speaker's two amplifiers (board: speaker { }): the I2C bus they share and what tells them apart */
+ 	struct {
+ 		uint8_t sda, scl;               /* the bus's two lines, pins of the SoC */
+@@ -357,6 +373,7 @@ struct hakios_board {
+ 	struct {
+ 		uint16_t flash;                 /* the flash LED module */
+ 		uint16_t temp_alarm;            /* that PMIC's temperature alarm, which the driver watches while the light is on */
++		uint8_t channels;               /* a bit for each channel the rear LED is on (the PM6150L's 0 and 1); 0: both */
+ 	} torch;
+ 
+ 	/* the audio DSP (board: adsp { }) */
+@@ -447,7 +464,7 @@ struct hakios_board {
+ const struct hakios_board *hakios_board(void);
+ 
+ /* Has this board the feature (one HAKIOS_HAS_*)? Never, on a board that is not known. */
+-bool hakios_board_has(uint32_t feature);
++bool hakios_board_has(uint64_t feature);
+ 
+ /*
+  * The groups of cores with a clock of their own (soc: cpufreq { } domain_cores): how many there are, and
+diff --git a/drivers/board/cs35l41.c b/drivers/board/cs35l41.c
+index 5badd69..9cbc7d7 100644
+--- a/drivers/board/cs35l41.c
++++ b/drivers/board/cs35l41.c
+@@ -1318,6 +1318,18 @@ bool hakios_amp_prepare(uint8_t address, int vol_db);
+ bool hakios_amp_start(void);
+ void hakios_amp_stop(void);
+ 
++/* board/aw88258.c: the Moto G60's one amplifier, behind the same calls: the loudspeaker's (0x41 here), and no 0x40 */
++#define ONE_AWINIC              hakios_board_has(HAKIOS_HAS_SPEAKER_AW88258)
++extern void hakios_aw88258_look(uint32_t level);
++extern bool hakios_aw88258_prepare(int vol_db);
++extern bool hakios_aw88258_start(void);
++extern bool hakios_aw88258_pause(void);
++extern bool hakios_aw88258_healthy(void);
++extern void hakios_aw88258_stop(void);
++extern bool hakios_aw88258_volume(int vol_db, int *before);
++extern unsigned hakios_aw88258_count(void);
++extern void hakios_aw88258_quiesce(void);
++
+ static void
+ one_stop(void)
+ {
+@@ -1450,6 +1462,9 @@ unsigned hakios_amp_count(void);
+ bool
+ hakios_amp_prepare(uint8_t address, int vol_db)
+ {
++	if (ONE_AWINIC) {
++		return address == 0x41 && hakios_aw88258_prepare(vol_db);
++	}
+ 	cur = &slots[address == 0x41 ? 1 : 0];
+ 	return one_prepare(address, vol_db);
+ }
+@@ -1457,6 +1472,10 @@ hakios_amp_prepare(uint8_t address, int vol_db)
+ void
+ hakios_amp_stop(void)
+ {
++	if (ONE_AWINIC) {
++		hakios_aw88258_stop();
++		return;
++	}
+ 	for (unsigned i = 0; i < 2; i++) {
+ 		cur = &slots[i];
+ 		one_stop();
+@@ -1472,6 +1491,10 @@ void hakios_amp_quiesce(void);
+ void
+ hakios_amp_quiesce(void)
+ {
++	if (ONE_AWINIC) {
++		hakios_aw88258_quiesce();
++		return;
++	}
+ 	say_nothing = true;
+ 	for (unsigned i = 0; i < 2; i++) {
+ 		struct pmic_gpio *g = slots[i].gpio;
+@@ -1488,6 +1511,9 @@ hakios_amp_quiesce(void)
+ unsigned
+ hakios_amp_count(void)
+ {
++	if (ONE_AWINIC) {
++		return hakios_aw88258_count();
++	}
+ 	return (slots[0].gpio != NULL) + (slots[1].gpio != NULL);
+ }
+ 
+@@ -1507,18 +1533,27 @@ each(bool (*operation)(void))
+ bool
+ hakios_amp_start(void)
+ {
++	if (ONE_AWINIC) {
++		return hakios_aw88258_start();
++	}
+ 	return each(one_start);
+ }
+ 
+ bool
+ hakios_amp_pause(void)
+ {
++	if (ONE_AWINIC) {
++		return hakios_aw88258_pause();
++	}
+ 	return each(one_pause);
+ }
+ 
+ bool
+ hakios_amp_healthy(void)
+ {
++	if (ONE_AWINIC) {
++		return hakios_aw88258_healthy();
++	}
+ 	return each(one_healthy);
+ }
+ 
+@@ -1529,6 +1564,9 @@ hakios_amp_volume(uint8_t address, int vol_db, int *before)
+ {
+ 	uint32_t field;
+ 
++	if (ONE_AWINIC) {
++		return address == 0x41 && hakios_aw88258_volume(vol_db, before);
++	}
+ 	cur = &slots[address == 0x41 ? 1 : 0];
+ 	if (cur->gpio == NULL) {
+ 		return false;
+@@ -1622,6 +1660,12 @@ amp_go(__unused thread_call_param_t p0, __unused thread_call_param_t p1)
+ 	thread_t thread;
+ 	uint32_t level = 0;
+ 
++	if (ONE_AWINIC) {
++		if (PE_parse_boot_argn("amp", &level, sizeof(level)) && level != 0) {
++			hakios_aw88258_look(level);
++		}
++		return;
++	}
+ 	if (!hakios_board_has(HAKIOS_HAS_WIFI_WCN3990)) {
+ 		return;         /* (the Pixel 4a's parts: the WCN3990 board is the SM7150 phone, the 16.5 port's) */
+ 	}
+diff --git a/drivers/board/haptic.c b/drivers/board/haptic.c
+index 0b85aed..b97275d 100644
+--- a/drivers/board/haptic.c
++++ b/drivers/board/haptic.c
+@@ -87,6 +87,8 @@ extern void HakiosHapticsReady(void);             /* iokit/Kernel/BoardHaptics.c
+ extern void HakiosHapticsGone(void);
+ extern void hakios_haptic_drv2624_init(uint32_t level_asked);   /* board/haptic_drv2624.c */
+ extern void hakios_haptic_drv2624_quiesce(void);
++extern void hakios_haptic_pm6150_init(uint32_t level_asked);    /* board/haptic_pm6150.c */
++extern void hakios_haptic_pm6150_quiesce(void);
+ 
+ static vm_offset_t tlmm;
+ static uint32_t level;
+@@ -1003,6 +1005,11 @@ hakios_haptic_init(void)
+ 	if (!PE_parse_boot_argn("haptic", &level, sizeof(level)) || level == 0) {
+ 		return;
+ 	}
++	if (hakios_board_has(HAKIOS_HAS_HAPTIC_PM6150) && hakios_board()->vibrator.supply != 0) {
++		hakios_haptic_pm6150_init(level);       /* (board/haptic_pm6150.c: the Moto G60's motor) */
++		level = 0;                              /* (nothing of this file's runs) */
++		return;
++	}
+ 	if (hakios_board_has(HAKIOS_HAS_HAPTIC_DRV2624) && hakios_board()->pins.tlmm != 0 &&
+ 	    hakios_board()->haptic.sda != hakios_board()->haptic.scl) {
+ 		hakios_haptic_drv2624_init(level);      /* (board/haptic_drv2624.c: the Pixel 4a's chip) */
+@@ -1011,7 +1018,7 @@ hakios_haptic_init(void)
+ 	}
+ 	if (!hakios_board_has(HAKIOS_HAS_HAPTIC_AW86927)) {
+ 		/* every address below is one phone's: not on a board that does not say it is wired the same */
+-		say("haptic: disabled: this board's board.dts lists no \"haptic-aw86927\" or \"haptic-drv2624\" (with pins { } and haptic { })\n");
++		say("haptic: disabled: this board's board.dts lists no \"haptic-aw86927\", \"haptic-drv2624\" (with pins { } and haptic { }) or \"haptic-pm6150\" (with vibrator { })\n");
+ 		level = 0;
+ 		return;
+ 	}
+@@ -1051,6 +1058,7 @@ hakios_haptic_init(void)
+ void
+ hakios_haptic_quiesce(void)
+ {
++	hakios_haptic_pm6150_quiesce();
+ 	hakios_haptic_drv2624_quiesce();
+ 	if (released && tlmm != 0) {
+ 		leaving = true;
+diff --git a/drivers/board/sm7150_adsp.c b/drivers/board/sm7150_adsp.c
+index 2ab7381..e14314e 100644
+--- a/drivers/board/sm7150_adsp.c
++++ b/drivers/board/sm7150_adsp.c
+@@ -84,6 +84,12 @@ extern void loader_log_putc(char c);
+ extern kern_return_t thread_terminate(thread_t);
+ extern bool hakios_sm7150_aop_send(const char *msg);
+ extern bool hakios_sm7150_smmu_pages(uint32_t sid, uint64_t iova, uint64_t pa, uint32_t pages);     /* hakios.mpss_sm7150.c */
++/*
++ * The microphone's chip (RT5514 on gpio 53 to 56) and the headphone jack are the Pixel 4a's. A board with another
++ * amplifier is not a Pixel 4a, and those pins are something else there: neither is touched.
++ */
++#define PIXEL_PARTS             (!hakios_board_has(HAKIOS_HAS_SPEAKER_AW88258))
++
+ extern bool hakios_amp_prepare(uint8_t address, int vol_db);      /* hakios.cs35l41_sunfish.c */
+ extern bool hakios_amp_start(void);
+ extern void hakios_amp_stop(void);
+@@ -3362,7 +3368,7 @@ mic_make_node(void)
+ {
+ 	int major;
+ 
+-	if (mic_node_made) {
++	if (mic_node_made || !PIXEL_PARTS) {
+ 		return;
+ 	}
+ 	major = cdevsw_add(-1, &mic_cdevsw);
+@@ -3387,6 +3393,10 @@ static void mic_down(void);
+ static bool
+ mic_up(void)
+ {
++	if (!PIXEL_PARTS) {
++		mic.failed = true;
++		return false;
++	}
+ 	struct { uint32_t version; uint16_t group, reserved, ports[8]; uint32_t channels, rate, bits; uint16_t slots, slot_width;
+ 		 uint32_t slot_mask; } __attribute__((packed)) group = { 1, AFE_GROUP_TERT_TDM_TX, 0, { AFE_PORT_TERT_TDM_TX },
+ 		 8, 48000, 32, 8, 32, 0xff };
+@@ -3884,7 +3894,9 @@ step_tone(bool darwin)
+ 		}
+ 		hakios_audio_set_sink("the Pixel 4a's bottom speaker, through the audio DSP", darwin_sink);
+ 		mic_make_node();
+-		hakios_jack_start();
++		if (PIXEL_PARTS) {
++			hakios_jack_start();
++		}
+ 		say("adsp: sound: DARWIN'S SOUND GOES TO THE SPEAKER from here on (amplifier %d dB down%s)\n", -volume,
+ 		    dead ? "; THE AMPLIFIER IS NOT READY: nothing will be heard" : "");
+ 		while (wrote) {
+@@ -4583,8 +4595,8 @@ adsp_go(__unused thread_call_param_t p0, __unused thread_call_param_t p1)
+ 	thread_t thread;
+ 	uint32_t steps = 0;
+ 
+-	if (!hakios_board_has(HAKIOS_HAS_WIFI_WCN3990)) {
+-		return;         /* (the Pixel 4a's parts: the WCN3990 board is the SM7150 phone, the 16.5 port's) */
++	if (!hakios_board_has(HAKIOS_HAS_WIFI_WCN3990 | HAKIOS_HAS_SPEAKER_AW88258)) {
++		return;         /* (an SM7150 phone's DSP: the Pixel 4a, or a board with the Moto G60's amplifier) */
+ 	}
+ 	if (PE_parse_boot_argn("adsp", &steps, sizeof(steps)) && steps != 0 &&
+ 	    kernel_thread_start(adsp_thread, NULL, &thread) == KERN_SUCCESS) {
+diff --git a/drivers/board/torch.c b/drivers/board/torch.c
+index 900f7e6..4b6fe2f 100644
+--- a/drivers/board/torch.c
++++ b/drivers/board/torch.c
+@@ -226,7 +226,8 @@ static bool six;                                /* the PM6150L's module */
+ #define SIX_ITARGET(n)          (0x43 + (n))
+ #define SIX_STROBE_CTRL(n)      (0x49 + (n))    /* [2] hardware strobe */
+ #define SIX_HDRM(n)             (0x4d + (n))    /* 0x84: 325 mV headroom, 100 mV window (the device tree's flash_0) */
+-#define CHANNELS                (six ? 0x03 : 0x01)     /* the rear LED's channels */
++static uint8_t six_channels = 0x03;             /* the board's torch { channels }; the Pixel 4a: both */
++#define CHANNELS                (six ? six_channels : 0x01)     /* the rear LED's channels */
+ #define FLASH_SUBTYPE_WANTED    (six ? 0x04 : 0x07)
+ #define FLASH_OTST2_CFG1        0x78
+ #define FLASH_OTST1_CFG1        0x7a
+@@ -482,6 +483,9 @@ configure(void)
+ 			return false;
+ 		}
+ 		for (unsigned n = 0; n < 2; n++) {
++			if (!(CHANNELS & 1u << n)) {
++				continue;       /* (another LED's channel: nothing of it is written) */
++			}
+ 			if (!put(SIX_HDRM(n), 0x84) || !put(SIX_SAFETY_TIMER(n), 0x13) || !put_bits(SIX_STROBE_CTRL(n), 0x04, 0x00)) {
+ 				return false;
+ 			}
+@@ -493,6 +497,18 @@ configure(void)
+ 	return configured;
+ }
+ 
++/* the PM6150L: the current of each of the rear LED's channels */
++static bool
++six_target(uint8_t code)
++{
++	for (unsigned n = 0; n < 2; n++) {
++		if ((CHANNELS & 1u << n) && !put_bits(SIX_ITARGET(n), 0x7f, code)) {
++			return false;
++		}
++	}
++	return true;
++}
++
+ /* The light at `permille' of Android's current: its writes in its order. */
+ static bool
+ light(uint32_t permille)
+@@ -512,7 +528,7 @@ light(uint32_t permille)
+ 		give_up("trouble before the light");
+ 		return false;
+ 	}
+-	if (six ? !configure() || !put_bits(SIX_ITARGET(0), 0x7f, (uint8_t)code) || !put_bits(SIX_ITARGET(1), 0x7f, (uint8_t)code)
++	if (six ? !configure() || !six_target((uint8_t)code)
+ 	    : !configure() || !put_bits(FLASH_IRESOLUTION, 0x01, 0x00) || !put_bits(FLASH_ITARGET0, 0x7f, (uint8_t)code)) {
+ 		return false;
+ 	}
+@@ -567,7 +583,7 @@ dark(void)
+ 		written = false;
+ 	}
+ 	broken = false;
+-	ok = (six ? put_bits(SIX_ITARGET(0), 0x7f, 0x00) && put_bits(SIX_ITARGET(1), 0x7f, 0x00)
++	ok = (six ? six_target(0x00)
+ 	    : put_bits(FLASH_ITARGET0, 0x7f, 0x00) && put_bits(FLASH_SAFETY_TIMER0, 0x80, 0x00)) && off && written;
+ 	broken = was_broken || !ok;
+ 	lit = lit && !off;
+@@ -879,6 +895,9 @@ hakios_torch_init(void)
+ 	flash.id = hakios_board()->torch.flash;
+ 	alarm.id = hakios_board()->torch.temp_alarm;
+ 	if (six) {
++		if (hakios_board()->torch.channels != 0) {
++			six_channels = hakios_board()->torch.channels & 0x03;
++		}
+ 		flash.name = "the PM6150L's flash LED module";
+ 		alarm.name = "the PM6150L's temperature alarm";
+ 	}
+diff --git a/kernel/patches/0001-build.patch b/kernel/patches/0001-build.patch
+index b1d2c68..f842aef 100644
+--- a/kernel/patches/0001-build.patch
++++ b/kernel/patches/0001-build.patch
+@@ -99,7 +99,7 @@ diff --git a/bsd/conf/Makefile.template b/bsd/conf/Makefile.template
+ diff --git a/bsd/conf/files b/bsd/conf/files
+ --- a/bsd/conf/files
+ +++ b/bsd/conf/files
+-@@ -108,6 +108,81 @@ bsd/dev/munge.c 			optional config_requires_u32_munging
++@@ -108,6 +108,83 @@ bsd/dev/munge.c 			optional config_requires_u32_munging
+  bsd/dev/unix_startup.c			standard
+  
+  bsd/dev/monotonic.c         optional config_cpu_counters
+@@ -130,6 +130,7 @@ diff --git a/bsd/conf/files b/bsd/conf/files
+ +bsd/dev/board/sm7150_venus.c	standard
+ +bsd/dev/board/sm7150_usb.c	standard
+ +bsd/dev/board/cs35l41.c	standard
+++bsd/dev/board/aw88258.c	standard
+ +bsd/dev/board/rt5514.c	standard
+ +bsd/dev/board/pm6150_battery.c	standard
+ +bsd/dev/board/cputop.c	standard
+@@ -154,6 +155,7 @@ diff --git a/bsd/conf/files b/bsd/conf/files
+ +bsd/dev/board/guard.c	standard
+ +bsd/dev/board/haptic.c	standard
+ +bsd/dev/board/haptic_drv2624.c	standard
+++bsd/dev/board/haptic_pm6150.c	standard
+ +bsd/dev/board/imu.c	standard
+ +bsd/dev/board/torch.c	standard
+ +bsd/dev/board/board.c	standard
+diff --git a/tools/boards.py b/tools/boards.py
+index 41778e3..bf232da 100755
+--- a/tools/boards.py
++++ b/tools/boards.py
+@@ -133,7 +133,10 @@ BOARD_SCHEMA = {
+                   'byte_order': (('msb-first', 'lsb-first'), False), 'als_gain': (int, False)},
+     'thermal': {'floor_mhz': ([int], False), 'cpu_sensors': ([int], False), 'trip': (int, False), 'clear': (int, False),
+                 'phone_trip': ([int], False), 'phone_floor_mhz': ([int], False)},
+-    'torch': {'flash': (int, True), 'alarm': (int, True)},
++    'torch': {'flash': (int, True), 'alarm': (int, True), 'channels': (int, False)},
++    'vibrator': {'supply': (int, True), 'millivolts': (int, True), 'overdrive_millivolts': (int, True)},
++    'amplifier': {'sda': (int, True), 'scl': (int, True), 'reset': (int, True), 'address': (int, True),
++                  'bus_pins': (int, True), 'reset_pins': (int, True)},
+     'haptic': {'sda': (int, True), 'scl': (int, True), 'reset': (int, True), 'interrupt': (int, False),
+                'f0_calibration': (int, False)},
+     'imu': {'sda': (int, True), 'scl': (int, True), 'interrupt': (int, True), 'address': (int, True),
+@@ -194,12 +197,13 @@ FEATURE_NEEDS = {'bluetooth-wcn-uart': ('pins', 'clocks', 'rpmh', 'spmi'), 'virt
+                  'touch-goodix': ('pins', 'clocks', 'rpmh'), 'touch-ft3658u': ('pins', 'clocks', 'rpmh'),
+                  'touch-ft5x06': ('pins',), 'touch-ftm5': ('spmi',), 'touch-ili7807s': ('pins', 'clocks'), 'battery-pm6150': ('spmi',), 'wifi-wcn3990': ('spmi',), 'gpu-a618': (),      # (and rpmh, if its touch_i2c names a supply: feature_needs())
+                  'speaker-aw88261': ('pins', 'clocks', 'rpmh', 'smmu'), 'haptic-aw86927': ('pins',), 'haptic-drv2624': ('pins',),
++                 'haptic-pm6150': ('spmi',), 'speaker-aw88258': (),      # (sm7150_adsp.c has the DSP's addresses itself)
+                  'imu-lsm6dso': ('pins',), 'imu-bmi160': ('pins',),
+                  'adsp': ('rpmh', 'ipc'), 'wifi-wcn6750': ('rpmh', 'pins', 'spmi', 'ipc', 'smmu'), 'mic-wcd938x': ('pins', 'lpass'),
+                  'bluetooth-wcn6750': ('pins', 'clocks', 'rpmh')}
+ # ... and the stream of the SMMU that a part's DMA comes in on: [stream ID, mask], from the device tree's iommus
+ STREAM_OF = {'speaker-aw88261': 'audio_stream', 'wifi-wcn6750': 'wifi_stream', 'camera-sm7325': 'camera_stream'}
+-WRITES_TO_PMIC = ('bluetooth-wcn-uart', 'torch-pm8350c', 'torch-pm6150l', 'camera-sm7325', 'camera-sm7150')    # ... these through the arbiter's channels as well
++WRITES_TO_PMIC = ('haptic-pm6150', 'bluetooth-wcn-uart', 'torch-pm8350c', 'torch-pm6150l', 'camera-sm7325', 'camera-sm7150')    # ... these through the arbiter's channels as well
+ # The boot arguments that start a feature's driver, as a porter is to try them: the level that only looks
+ # first where there is one. (Documentation/boot-args.md has every argument; a test holds these names to it.)
+ FEATURE_BOOTARGS = {
+@@ -224,6 +228,8 @@ FEATURE_BOOTARGS = {
+     'speaker-aw88261': 'speaker_probe=N looks; sound=N with adsp=1',
+     'haptic-aw86927': 'haptic=N',
+     'haptic-drv2624': 'haptic=N',
++    'haptic-pm6150': 'haptic=1 looks; haptic=2 one pulse; haptic=3 is the motor for Darwin',
++    'speaker-aw88258': 'amp=1 looks; amp=2 reads its identity; adsp=N the sound',
+     'imu-lsm6dso': 'sensors=1 looks; sensors=2 follows the orientation',
+     'imu-bmi160': 'sensors=1 looks; sensors=2 follows the orientation',
+     'torch-pm8350c': 'torch=1 looks; torch=3 is the light for Darwin',
+@@ -239,7 +245,7 @@ FEATURE_BOOTARGS = {
+ PART_DRIVERS = ('bluetooth', 'touch', 'speaker', 'haptic', 'imu', 'torch', 'camera', 'wifi', 'mic', 'modem')
+ # ... and of the board's own file
+ FEATURE_NEEDS_OF_BOARD = {'bluetooth-wcn-uart': 'bluetooth', 'gpu-a660': 'gpu', 'adsp': 'adsp', 'buttons-pmic': 'buttons', 'torch-pm8350c': 'torch', 'torch-pm6150l': 'torch',
+-                          'haptic-aw86927': 'haptic', 'haptic-drv2624': 'haptic', 'speaker-aw88261': 'speaker', 'mic-wcd938x': 'mic', 'touch-goodix': 'touch',
++                          'haptic-aw86927': 'haptic', 'haptic-drv2624': 'haptic', 'haptic-pm6150': 'vibrator', 'speaker-aw88258': 'amplifier', 'speaker-aw88261': 'speaker', 'mic-wcd938x': 'mic', 'touch-goodix': 'touch',
+                           'touch-ft3658u': 'touch', 'touch-ili7807s': 'touch', 'touch-ft5x06': 'touch_i2c', 'camera-sm7325': 'camera', 'imu-lsm6dso': 'imu',
+                           'imu-bmi160': 'imu', 'bluetooth-wcn6750': 'bt_wcn6750'}
+ # ... and what a controller's driver uses of [touch] beyond what every one needs
+@@ -303,7 +309,7 @@ class Problems(list):
+ 
+ def feature_bits():
+     """The features the kernel knows, HAKIOS_HAS_* of board/board.h: [(bit, name as board.dts spells it)]."""
+-    found = re.findall(r'^\s*HAKIOS_HAS_([A-Z0-9_]+)\s*=\s*1u\s*<<\s*(\d+)', BOARD_HEADER.read_text(), re.M)
++    found = re.findall(r'^\s*HAKIOS_HAS_([A-Z0-9_]+)\s*=\s*1u(?:ll)?\s*<<\s*(\d+)', BOARD_HEADER.read_text(), re.M)
+     return sorted((int(bit), name.lower().replace('_', '-')) for name, bit in found)
+ 
+ 
+@@ -806,6 +812,23 @@ def load(problems=None):
+                 if not 0 < torch[key] <= 0xfff or torch[key] & 0xff == 0:
+                     problems.add(f'{rel} [torch]', f'{key} = {torch[key]:#x}: SPMI slave << 8 | the high byte of the '
+                                  "peripheral's registers (0x2ee: slave 2, registers 0xee00)")
++            if 'channels' in torch and torch['channels'] not in (1, 2, 3):
++                problems.add(f'{rel} [torch]', 'channels is a bit for channel 0, a bit for channel 1: 1, 2 or 3')
++        motor = data.get('vibrator')
++        if motor is not None:
++            if not 0 < motor['supply'] <= 0xfff or motor['supply'] & 0xff == 0:
++                problems.add(f'{rel} [vibrator]', 'supply is SPMI slave << 8 | the high byte of its registers')
++            if not 1504 <= motor['millivolts'] <= motor['overdrive_millivolts'] <= 3544:
++                problems.add(f'{rel} [vibrator]', 'the supply makes 1504 to 3544 millivolts, and the overdrive is not below the rest')
++        amp = data.get('amplifier')
++        if amp is not None:
++            pins = [amp[key] for key in ('sda', 'scl', 'reset')]
++            if any(not 0 <= pin <= 255 for pin in pins) or len(set(pins)) != 3:
++                problems.add(f'{rel} [amplifier]', 'sda, scl and reset are three different pins of the SoC, 0 to 255')
++            if not 0x08 <= amp['address'] <= 0x77:
++                problems.add(f'{rel} [amplifier]', 'address is its I2C address, 0x08 to 0x77')
++            if any(amp[key] == 0 or amp[key] & 0xfffff for key in ('bus_pins', 'reset_pins')):
++                problems.add(f'{rel} [amplifier]', "bus_pins and reset_pins are where a part of the pin controller begins")
+         keys = data.get('buttons')
+         if keys is not None:
+             for key in ('pon', 'volume_up'):
+@@ -1187,7 +1210,16 @@ def table_text(socs, boards):
+                        f'.sound_function = {amps["sound_function"]}, .tdm = {amps.get("tdm", 0)} }},')
+         torch = board.get('torch')
+         if torch:
+-            out.append(f'\t\t.torch = {{ .flash = {torch["flash"]:#05x}, .temp_alarm = {torch["alarm"]:#05x} }},')
++            out.append(f'\t\t.torch = {{ .flash = {torch["flash"]:#05x}, .temp_alarm = {torch["alarm"]:#05x}, '
++                       f'.channels = {torch.get("channels", 0)} }},')
++        motor = board.get('vibrator')
++        if motor:
++            out.append(f'\t\t.vibrator = {{ .supply = {motor["supply"]:#05x}, .millivolts = {motor["millivolts"]}, '
++                       f'.overdrive_millivolts = {motor["overdrive_millivolts"]} }},')
++        amp = board.get('amplifier')
++        if amp:
++            out.append(f'\t\t.amplifier = {{ .sda = {amp["sda"]}, .scl = {amp["scl"]}, .reset = {amp["reset"]}, '
++                       f'.address = {amp["address"]:#04x}, .bus_pins = {amp["bus_pins"]:#010x}, .reset_pins = {amp["reset_pins"]:#010x} }},')
+         adsp = board.get('adsp')
+         if adsp:
+             out.append(f'\t\t.adsp = {{ .firmware = {c_string(adsp["firmware"])}, .memory = {adsp["memory"]:#010x}, '
+diff --git a/workbench/apple80211_test.c b/workbench/apple80211_test.c
+index a45f151..a858a04 100644
+--- a/workbench/apple80211_test.c
++++ b/workbench/apple80211_test.c
+@@ -102,7 +102,7 @@ printed_has(const char *text)
+ #include "board/apple80211.c"
+ 
+ /* no board of the Pixel 4a's kind, whose modem answers for its radio (board/sm7150_mpss.c) */
+-bool hakios_board_has(uint32_t feature __unused) { return false; }
++bool hakios_board_has(uint64_t feature __unused) { return false; }
+ errno_t hakios_sm7150_apple80211_ioctl(u_long command __unused, void *data __unused) { return ENXIO; }
+ #undef get
+ #undef set
+diff --git a/workbench/board_test.c b/workbench/board_test.c
+index e2bcea4..aeb246b 100644
+--- a/workbench/board_test.c
++++ b/workbench/board_test.c
+@@ -90,7 +90,7 @@ every_feature_said(void)
+ 	    b->imu.sign[1] == 1 && b->imu.sign[2] == -1, "the motion sensor's board data");
+ 	hakios_board_init();
+ 	for (unsigned bit = 0; b != NULL && bit < hakios_feature_count; bit++) {
+-		if (b->features & (1u << bit)) {
++		if (b->features & (1ull << bit)) {
+ 			char name[64];
+ 
+ 			/* (as a word of its own: the name, then a space or the line's end) */
+@@ -195,8 +195,8 @@ emulator(void)
+ 	board = "qemu-virt";
+ 	CHECK(adreno_profile_for_board() == NULL, "no GPU to start");
+ 	CHECK(hakios_board() != NULL && hakios_board()->backlight.type == HAKIOS_BACKLIGHT_SOFT, "the row of QEMU");
+-	for (unsigned bit = 0; bit < 32; bit++) {
+-		CHECK(hakios_board_has(1u << bit) == ((1u << bit) == HAKIOS_HAS_VIRTIO), "QEMU has its virtio devices and no "
++	for (unsigned bit = 0; bit < 64; bit++) {
++		CHECK(hakios_board_has(1ull << bit) == ((1ull << bit) == HAKIOS_HAS_VIRTIO), "QEMU has its virtio devices and no "
+ 		    "feature of a phone (bit %u)", bit);
+ 	}
+ 	CHECK(strcmp(get_string("features"), "virtio") == 0, "hw.board.features \"%s\"", get_string("features"));
+@@ -209,8 +209,8 @@ unknown(void)
+ 	board = "a-phone-nobody-described";
+ 	CHECK(hakios_board() == NULL, "no row");
+ 	CHECK(adreno_profile_for_board() == NULL, "no GPU to start");
+-	for (unsigned bit = 0; bit < 32; bit++) {
+-		CHECK(!hakios_board_has(1u << bit), "no feature (bit %u)", bit);
++	for (unsigned bit = 0; bit < 64; bit++) {
++		CHECK(!hakios_board_has(1ull << bit), "no feature (bit %u)", bit);
+ 	}
+ 	CHECK(strcmp(get_string("name"), "unknown") == 0, "hw.board.name %s", get_string("name"));
+ 	hakios_board_init();
+diff --git a/workbench/fakekernel/fakekernel.c b/workbench/fakekernel/fakekernel.c
+index ed71b44..2be24ad 100644
+--- a/workbench/fakekernel/fakekernel.c
++++ b/workbench/fakekernel/fakekernel.c
+@@ -1116,6 +1116,10 @@ void hakios_haptic_drv2624_init(uint32_t level_asked);
+ NOT_HERE void hakios_haptic_drv2624_init(uint32_t level_asked __unused) {}
+ void hakios_haptic_drv2624_quiesce(void);
+ NOT_HERE void hakios_haptic_drv2624_quiesce(void) {}
++void hakios_haptic_pm6150_init(uint32_t level_asked);
++NOT_HERE void hakios_haptic_pm6150_init(uint32_t level_asked __unused) {}
++void hakios_haptic_pm6150_quiesce(void);
++NOT_HERE void hakios_haptic_pm6150_quiesce(void) {}
+ 
+ /* the system's sleep (arch/arm64/kernel/psci_smp.c), whose sysctls the battery's driver has */
+ int hakios_sleep_say(char *out, size_t size);
+diff --git a/workbench/mpss_driver_test.c b/workbench/mpss_driver_test.c
+index b5f66df..eee13da 100644
+--- a/workbench/mpss_driver_test.c
++++ b/workbench/mpss_driver_test.c
+@@ -92,7 +92,7 @@ void hakios_cell_session(bool up __unused, uint32_t ip __unused, uint32_t mask _
+     uint32_t dns1 __unused, uint32_t dns2 __unused, uint32_t mtu __unused) { }
+ bool hakios_ipa_data_setup(void) { return false; }
+ void hakios_ipa_data_stop(bool leaving __unused) { }
+-bool hakios_board_has(uint32_t feature __unused) { return true; }
++bool hakios_board_has(uint64_t feature __unused) { return true; }
+ void loader_return(void) { }
+ 
+ static char *

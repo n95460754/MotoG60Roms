@@ -17,7 +17,7 @@ in QEMU, on QEMU's hardware, not on the Moto G60's.
 | Touchscreen | Driver **written**, protocol tested with a model of the chip; not compiled into a kernel, not run on the phone | [drivers](docs/DRIVERS.md) |
 | GPU | Not tested, off | |
 | Storage | Not tested, off on purpose | |
-| Audio | No driver for this phone's amplifier, off | |
+| Audio, vibration, flashlight | Drivers written, not compiled, not run ([docs/DRIVERS.md](docs/DRIVERS.md)), off | |
 | Wi-Fi, Bluetooth | Not tested, off | |
 | Darwin user space | Emulator only: HakiOS's own test `/sbin/launchd`, not Apple's | same log |
 | Home screen | Not reached | |

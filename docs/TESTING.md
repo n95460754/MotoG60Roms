@@ -91,5 +91,8 @@ A feature goes into `features` in `device/hanoip/board.dts` only after its own t
 | 4 | CPU frequency | `cpufreq-epss`, `cpufreq=1` | waiting |
 | 5 | Touch | `touchscreen=-1`, then `touchscreen=1` | driver written, not compiled into a kernel: [DRIVERS.md](DRIVERS.md) |
 | 6 | Battery | needs a PM6150 driver from the Pixel 4a port | to port |
-| 7 | GPU, audio, Wi-Fi, Bluetooth, camera, sensors | one by one | to port |
+| 7 | Vibration | `haptic=1`, `haptic=2`, `haptic=3` | driver written, not compiled into a kernel |
+| 8 | Flashlight | `torch=1`, `torch=2`, `torch=3` | changed for this phone, not compiled into a kernel |
+| 9 | Speaker | `amp=1`, `amp=2`, then `adsp=7`, `8`, `9` with the DSP's firmware | driver written, not compiled into a kernel |
+| 10 | GPU, Wi-Fi, Bluetooth, camera, sensors | one by one | to port |
 | Last | Storage | read only first; ask the owner before any write | off |
