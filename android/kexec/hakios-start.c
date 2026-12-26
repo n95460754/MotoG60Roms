@@ -2,7 +2,7 @@
 /*
  * Starts a boot image for the Moto G60 (stage0.img, stage2.img: header v3, U-Boot as the kernel) from a running Android,
  * by kexec. Memory only: nothing is written to the phone's storage. Needs root, and either a kernel with CONFIG_KEXEC or
- * hakios_kexec.ko (module/) in the current directory, made for the kernel that runs.
+ * hakios_kexec-*.ko (module/) in the current directory, one of them made for the kernel that runs.
  *
  *   hakios-start check IMAGE    can this phone do it, and where would everything go; changes nothing
  *   hakios-start load IMAGE     the same, and hand it to the kernel; Android runs on
@@ -19,6 +19,7 @@
 #include <drm/drm_mode.h>
 #include <errno.h>
 #include <fcntl.h>
+#include <glob.h>
 #include <signal.h>
 #include <stdarg.h>
 #include <stdint.h>
@@ -466,9 +467,9 @@ static void prepare(const char *image, int any)
 	       (unsigned long)seg[1].mem, (unsigned long)start, (unsigned long)seg[3].mem, more.n);
 }
 
-#define MODULE	"hakios_kexec.ko"
 #define DOOR	"/proc/hakios_kexec"
 
+static const char *module;	/* the one for this kernel */
 static int door = -1;		/* the module's, if it is what does it */
 
 static int has_kexec(void)
@@ -480,14 +481,19 @@ static void can_kexec(void)
 {
 	struct buf ko, off;
 	struct utsname u;
+	glob_t all;
 
 	if (has_kexec() || !access(DOOR, F_OK))
 		return;
-	if (slurp(MODULE, &ko, 16 << 20))
+	if (glob("hakios_kexec-*.ko", 0, NULL, &all) || uname(&u))
 		die("this kernel has no kexec");
 	/* the module checks it again */
-	if (uname(&u) || !memmem(ko.p, ko.n, u.version, strlen(u.version) + 1) || !memmem(ko.p, ko.n, u.release, strlen(u.release)))
-		die("this kernel has no kexec, and the module is for another one");
+	for (size_t i = 0; i < all.gl_pathc && !module; i++)
+		if (!slurp(all.gl_pathv[i], &ko, 16 << 20) && memmem(ko.p, ko.n, u.version, strlen(u.version) + 1) &&
+		    memmem(ko.p, ko.n, u.release, strlen(u.release)))
+			module = all.gl_pathv[i];
+	if (!module)
+		die("this kernel has no kexec, and the module is for another one: %s %s", u.release, u.version);
 	if (!slurp("/proc/sys/kernel/modules_disabled", &off, PAGE) && off.n && off.p[0] != '0')
 		die("this kernel has no kexec, and takes no modules any more");
 }
@@ -499,7 +505,7 @@ static void open_door(void)
 	if (has_kexec())
 		return;
 	if (access(DOOR, F_OK)) {
-		fd = open(MODULE, O_RDONLY | O_CLOEXEC);
+		fd = open(module, O_RDONLY | O_CLOEXEC);
 		if (fd < 0 || syscall(SYS_finit_module, fd, "", 0))
 			die("the kernel does not take the module: %s", strerror(errno));
 		close(fd);

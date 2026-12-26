@@ -16,7 +16,7 @@ mkdir -p "$W/r/dev" "$W/r/proc" "$W/r/sys"
 CC=${CC_ARM64:-aarch64-linux-gnu-gcc}
 "$CC" -static -s -O2 -Wall -Wextra -Werror -o "$W/r/hakios-start" hakios-start.c
 "$CC" -static -s -O2 -Wall -o "$W/r/init" test/init.c
-[ -z "${MODULE:-}" ] || cp "$MODULE" "$W/r/hakios_kexec.ko"
+[ -z "${MODULE:-}" ] || cp "$MODULE" "$W/r/hakios_kexec-test.ko"
 python3 -I - "$UBOOT" "$HKUB" "$W/r" <<'PY'
 import gzip, struct, sys
 u, h, out = open(sys.argv[1], 'rb').read(), open(sys.argv[2], 'rb').read(), sys.argv[3]

@@ -61,7 +61,11 @@ public final class MainActivity extends Activity {
             if (c.ready) {
                 try {
                     unpack("hakios-start");
-                    unpack("hakios_kexec.ko");
+                    for (String name : getAssets().list("")) {
+                        if (name.startsWith("hakios_kexec-")) {
+                            unpack(name);
+                        }
+                    }
                     unpack("stage2.img");
                     c.kexec(Root.run(Check.kexecCheck(dir)));
                 } catch (IOException e) {

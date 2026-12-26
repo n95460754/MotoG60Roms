@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app">HakiOS старт</string>
-    <string name="intro">Рестартира телефона в HakiOS, без компютър. Всичко е само в паметта: по дяловете не се записва нищо, а следващият рестарт връща Android.\n\nHakiOS тук е ядрото и малка тестова програма с текст, не iOS с икони. Работи с PixelOS 17.0-20261209 и root.</string>
+    <string name="intro">Рестартира телефона в HakiOS, без компютър. Всичко е само в паметта: по дяловете не се записва нищо, а следващият рестарт връща Android.\n\nHakiOS тук е ядрото и малка тестова програма с текст, не iOS с икони. Работи с PixelOS 17.0-20261125 или 17.0-20261209 и root.</string>
     <string name="check">1. Провери телефона</string>
     <string name="reboot">Или: рестартирай в bootloader (с компютър)</string>
     <string name="start">2. Рестартирай в HakiOS</string>

@@ -5,7 +5,7 @@ set -eu
 cd "$(dirname "$0")/.."
 W=$(mktemp -d); trap 'rm -rf "$W"' EXIT
 sed -e "s|/proc/iomem|$W/iomem|; s|/sys/firmware/fdt|$W/fdt|; s|/sys/kernel/kexec_loaded|$W/kexec|; s|geteuid()|0|" hakios-start.c > "$W/t.c"
-cc -g -O1 -fsanitize=address,undefined -o "$W/t" "$W/t.c"
+cc -g -O1 -fsanitize=address,undefined -I. -o "$W/t" "$W/t.c"
 export ASAN_OPTIONS=detect_leaks=0
 failed=0
 fresh() {

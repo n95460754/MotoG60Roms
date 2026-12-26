@@ -2,14 +2,14 @@
 
 Android's kernel can hand the phone over to another one: `kexec`. PixelOS has it switched off. Two ways to have it:
 
-- **`module/`, `hakios_kexec.ko`: used by [`boot-helper`](../boot-helper/README.md).** It is loaded into the kernel that runs. No
+- **`module/`, `hakios_kexec-*.ko`: used by [`boot-helper`](../boot-helper/README.md).** It is loaded into the kernel that runs. No
   other kernel, no computer, nothing written to a partition, gone after a restart. Needs root.
 - `0001-*.patch` and `make_boot.py`: PixelOS's kernel with kexec built in. It has to be started with `fastboot boot`, so it needs a
   computer. No longer needed; kept to compare.
 
 `hakios-start` checks the phone, lays everything out and jumps, with whichever of the two is there.
 
-**It has never run on a phone.** In QEMU the way works from end to end. QEMU has no Snapdragon, so the screen, the watchdog and the
+**The jump has never run on a phone.** In QEMU the way works from end to end. QEMU has no Snapdragon, so the screen, the watchdog and the
 other processors of the phone are untested.
 
 ## The module
@@ -20,30 +20,36 @@ It copies HakiOS into free memory, stops Android's drivers and the other process
 - keeps the screen on. U-Boot draws at 0x9c000000, where the boot loader's picture was, and the screen reads through the SMMU: that is
   pointed at this memory, with tables of its own. If the screen is not as expected it does not jump, and Android starts again.
 
-It uses the inner structures of one kernel, so it checks `uname -v` and refuses any other build. **After an update of PixelOS it must be
-built again.** The ROM's kernel takes modules without a signature and without version checks of single functions. Source of the kernel:
-`jonashofficial/android_kernel_motorola_sm6150` at `f3fc1d5f`, settings `vendor/hanoip_defconfig`, clang r596125. Built again from
-that, 63592 of 63593 functions lie where they lie in the ROM's kernel. `/proc/config.gz` of this ROM is not its real configuration.
+It uses the inner structures of one kernel, so it checks `uname -v` and refuses any other build. There is one for each of these
+versions of PixelOS, and **after an update to another it must be built again**:
+
+| PixelOS | Kernel | Source, `jonashofficial/android_kernel_motorola_sm6150` | Functions where the ROM's kernel has them |
+| --- | --- | --- | --- |
+| 17.0-20261125 (the test phone) | 4.14.357-Cybertron-v19.5 | `607a1032` | 63663 of 63664 |
+| 17.0-20261209 | 4.14.357-Oryon-17.1 | `f3fc1d5f` | 63592 of 63593 |
+
+Settings `vendor/hanoip_defconfig`, clang r596125. These kernels take modules without a signature and without version checks of single
+functions. `/proc/config.gz` of these ROMs is not their real configuration.
 
 ## Tests, 26 December 2026
 
 | Check | Result |
 | --- | --- |
-| `test/jump_test.sh` with `ROM=1`: the ROM's own kernel, unchanged, takes the module and jumps to U-Boot and the loader | 2 of 2 |
-| `test/jump_test.sh` with `MODULE`: a twin of it without kexec, all the way to HakiOS's first program | 11 of 11 |
+| `test/jump_test.sh` with `ROM=1`: the ROM's own kernel, unchanged, takes the module and jumps to U-Boot and the loader | 2 of 2, both versions |
+| `test/jump_test.sh` with `MODULE`: a twin of the second without kexec, all the way to HakiOS's first program | 11 of 11 |
 | The module on another kernel | refused |
 | `test/jump_test.sh`, the kernel with kexec | 11 of 11 |
 | `test/plan_test.sh`: where it all goes, with the phone's device tree | 10 of 10 |
 | `test/freeze_test.sh`: the page tables for the screen, in a model, module and patch | 21 of 21 each |
 | The part of `module/jump.S` that exchanges the screen's memory | **read only, not run** |
-| On a phone | **not tried** |
+| On a phone | root, model and battery pass the app's check; the jump is **not tried** |
 
 With `ROM=1` the way ends at the loader because QEMU then has nobody to answer the loader's HVC calls. The twins have a serial port
 more, and `hvc` for `smc` in `scm.c`, since QEMU has no secure world.
 
 ## Making it
 
-    CLANG=.../clang-r596125 WORK=out android/kexec/build_kernel.sh stock      # out/hakios_kexec.ko
+    CLANG=.../clang-r596125 WORK=out ROM=20261125 android/kexec/build_kernel.sh stock      # out/hakios_kexec-20261125.ko
 
 The module and the kernel are GPL-2.0.
 

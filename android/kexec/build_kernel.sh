@@ -1,9 +1,9 @@
 #!/bin/bash
-# hakios_kexec.ko for the kernel of PixelOS 17.0-20261209 on the Moto G60, or that kernel with kexec built in. Writes only below WORK; touches no phone.
+# hakios_kexec-ROM.ko for the kernel of PixelOS 17.0-20261125 or 17.0-20261209 (ROM=, default the second) on the Moto G60, or that kernel with kexec built in. Writes only below WORK; touches no phone.
 #
 #   CLANG=.../clang-r596125 WORK=... build_kernel.sh [stock|phone|qemu-stock|qemu]
 #
-# stock: the ROM's kernel as it is, for its headers and symbols, and WORK/hakios_kexec.ko, which fits the ROM's own kernel.
+# stock: the ROM's kernel as it is, for its headers and symbols, and WORK/hakios_kexec-ROM.ko, which fits the ROM's own kernel.
 # phone: the kernel with kexec and the patch. Not needed for the module.
 # qemu-stock, qemu: twins of the two for test/jump_test.sh only, with QEMU's serial port and secure calls that QEMU answers;
 # WORK/hakios_kexec-qemu.ko goes with the first. Never for the phone.
@@ -14,10 +14,15 @@ HERE=$(cd "$(dirname "$0")" && pwd)
 : "${CLANG:?}" "${WORK:?}"
 KIND=${1:-stock}
 case $KIND in stock | phone | qemu-stock | qemu) ;; *) echo "build_kernel.sh: no $KIND" >&2; exit 1 ;; esac
-ROM='#1 SMP PREEMPT Wed Dec 9 15:39:44 -04 2026'	# uname -v of 17.0-20261209
+ROM=${ROM:-20261209}
+# the commit its build-manifest.xml names, and its uname -v
+case $ROM in
+20261125) COMMIT=607a1032bb29b831ab9e521fcd0980bb3a741703 NAME='#1 SMP PREEMPT Wed Nov 25 08:49:17 -04 2026' ;;
+20261209) COMMIT=f3fc1d5fcdcea8075a92141af7dc2f590c207c02 NAME='#1 SMP PREEMPT Wed Dec 9 15:39:44 -04 2026' ;;
+*) echo "build_kernel.sh: ROM $ROM is not known" >&2; exit 1 ;;
+esac
 URL=https://github.com/jonashofficial/android_kernel_motorola_sm6150
-COMMIT=f3fc1d5fcdcea8075a92141af7dc2f590c207c02
-mkdir -p "$WORK"; WORK=$(cd "$WORK" && pwd); T=$WORK/linux-$KIND O=$WORK/out-$KIND
+mkdir -p "$WORK"; WORK=$(cd "$WORK" && pwd); T=$WORK/linux-$KIND-$ROM O=$WORK/out-$KIND-$ROM
 if [ ! -e "$T" ]; then
 	rm -rf "$T.new"; git init -q "$T.new"
 	git -C "$T.new" fetch -q --depth 1 "${KERNEL_URL:-$URL}" "$COMMIT"
@@ -37,7 +42,7 @@ case $KIND in qemu*) SET+=(-e SERIAL_AMBA_PL011 -e SERIAL_AMBA_PL011_CONSOLE) ;;
 "${MAKE[@]}" -j"$(nproc)" Image.gz modules
 ls -la "$O/arch/arm64/boot/"
 case $KIND in
-stock) FOR=$ROM KO=hakios_kexec.ko ;;
+stock) FOR=$NAME KO=hakios_kexec-$ROM.ko ;;
 qemu-stock) FOR=$(strings -a "$O/arch/arm64/boot/Image" | grep -m1 -E '^#[0-9]+ SMP') KO=hakios_kexec-qemu.ko ;;
 *) exit 0 ;;
 esac

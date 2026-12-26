@@ -66,7 +66,8 @@ final class Check {
         if (start) {
             lines.add("✓ Този телефон може сам, без компютър");
         } else if (said.contains("module is for another one")) {
-            lines.add("– Рестарт в HakiOS: заключен. Приложението е за PixelOS 17.0-20261209, а тук ядрото е друго");
+            lines.add("– Рестарт в HakiOS: заключен. Приложението е за PixelOS 17.0-20261125 и 17.0-20261209, а тук ядрото е друго:"
+                    + said.substring(said.lastIndexOf("one") + 4).trim().replaceAll("^:? *", " "));
         } else if (said.contains("this kernel has no kexec")) {
             lines.add("– Рестарт в HakiOS: заключен. Това ядро няма kexec");
         } else {
