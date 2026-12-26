@@ -13,6 +13,7 @@
 | `qemu_smp_test.sh` | 8 pass, **2 fail** (below) |
 | `tests/chain_test.sh` | 5 of 5 (a sixth check, that a damaged image is not started, prints only on failure) |
 | `check_reservations.py`, EVT1, DVT1, DVT2 | pass |
+| `android/kexec/test/jump_test.sh`: from Android's kernel to XNU by kexec | 11 of 11 |
 
 The failures: three of the four look for the text "N processors running", which this kernel does not contain (it says "all N
 processors are running"). The processors do start: four threads ran on four at once. The fourth, extended attributes, passes
@@ -78,6 +79,11 @@ Then keep its log: `fastboot oem console > uboot.log`.
 
 Expected, in this order: `XNULOADER`, `display 1080 x 2460 at 9C000000`, a platform line naming hanoip, `jumping to`,
 `Darwin Kernel Version 12377.121.6`, `user space: /sbin/launchd, pid 1`. Film the screen; the last line seen says where it stopped.
+
+## Without a computer: kexec
+
+Only after stage 1 has worked. It starts a whole Android with another kernel on the phone's own data: read the order and the risks in
+[`android/kexec`](../android/kexec/README.md) first.
 
 ## Later: one feature at a time
 

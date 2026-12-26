@@ -1,0 +1,284 @@
+diff --git a/drivers/gpu/drm/msm/msm_drv.c b/drivers/gpu/drm/msm/msm_drv.c
+index 32f9fc6d4..fdd7365c9 100644
+--- a/drivers/gpu/drm/msm/msm_drv.c
++++ b/drivers/gpu/drm/msm/msm_drv.c
+@@ -40,6 +40,9 @@
+  * OF THIS SOFTWARE.
+  */
+ 
++#include <linux/hakios_kexec.h>
++#include <linux/iommu.h>
++#include <linux/kexec.h>
+ #include <linux/of_address.h>
+ #include <linux/kthread.h>
+ #include <linux/workqueue.h>
+@@ -2290,6 +2293,58 @@ static int msm_pdev_remove(struct platform_device *pdev)
+ 	return 0;
+ }
+ 
++/*
++ * Leave the screen on for the kernel that kexec starts, showing cont_splash_region as the boot loader had it: 1080 x 2460,
++ * 32 bits, lines without a gap. The program that asks for the kexec has put one plain picture of that shape on the
++ * screen; here only the memory behind it is exchanged. Anything else on the screen: false, and it is switched off as ever.
++ */
++static bool msm_keep_screen(struct drm_device *ddev)
++{
++	struct msm_drm_private *priv = ddev->dev_private;
++	struct msm_gem_address_space *aspace;
++	struct drm_framebuffer *fb = NULL;
++	struct iommu_domain *domain;
++	struct drm_plane *plane;
++	struct drm_crtc *crtc;
++	int crtcs = 0, planes = 0, ret = -EINVAL;
++	size_t size;
++
++	drm_modeset_lock_all(ddev);
++	drm_for_each_crtc(crtc, ddev)
++		crtcs += crtc->state && crtc->state->active;
++	drm_for_each_plane(plane, ddev) {
++		if (plane->state && plane->state->crtc && plane->state->fb) {
++			fb = plane->state->fb;
++			planes++;
++		}
++	}
++	if (crtcs != 1 || planes != 1 || fb->modifier ||
++	    fb->format->format != DRM_FORMAT_XRGB8888 || fb->offsets[0] ||
++	    fb->width != 1080 || fb->height != 2460 ||
++	    fb->pitches[0] != 1080 * 4)
++		goto out;
++	size = PAGE_ALIGN((size_t)fb->pitches[0] * fb->height);
++	if (hakios_splash_size < size + HAKIOS_FREEZE_TABLES)
++		goto out;
++	aspace = msm_gem_smmu_address_space_get(ddev, MSM_SMMU_DOMAIN_UNSECURE);
++	if (IS_ERR_OR_NULL(aspace) || !aspace->mmu || !aspace->mmu->funcs->get_dev)
++		goto out;
++	domain = iommu_get_domain_for_dev(aspace->mmu->funcs->get_dev(aspace->mmu));
++	if (!domain)
++		goto out;
++	/* never put: the clocks stay on */
++	pm_runtime_get_sync(ddev->dev);
++	ret = hakios_smmu_freeze(domain, msm_framebuffer_iova(fb, aspace, 0),
++			size, hakios_splash_base,
++			((hakios_splash_base + hakios_splash_size) & PAGE_MASK) -
++			HAKIOS_FREEZE_TABLES);
++out:
++	pr_info("hakios: kexec: %d screens, %d planes: the screen %s (%d)\n",
++		crtcs, planes, ret ? "goes off" : "stays on", ret);
++	drm_modeset_unlock_all(ddev);
++	return !ret;
++}
++
+ static void msm_pdev_shutdown(struct platform_device *pdev)
+ {
+ 	struct drm_device *ddev = platform_get_drvdata(pdev);
+@@ -2306,6 +2361,14 @@ static void msm_pdev_shutdown(struct platform_device *pdev)
+ 		return;
+ 	}
+ 
++	if (kexec_in_progress) {
++		/* no frame of anybody's after the exchange */
++		priv->shutdown_in_progress = true;
++		if (msm_keep_screen(ddev))
++			return;
++		priv->shutdown_in_progress = false;
++	}
++
+ 	msm_lastclose(ddev);
+ 
+ 	/* set this after lastclose to allow kickoff from lastclose */
+diff --git a/drivers/gpu/drm/msm/sde/sde_kms.c b/drivers/gpu/drm/msm/sde/sde_kms.c
+index 0c8d47878..4bd0c0dfa 100644
+--- a/drivers/gpu/drm/msm/sde/sde_kms.c
++++ b/drivers/gpu/drm/msm/sde/sde_kms.c
+@@ -849,6 +849,10 @@ static int sde_kms_prepare_secure_transition(struct msm_kms *kms,
+ 	return 0;
+ }
+ 
++/* Kept for the kernel that kexec starts: include/linux/hakios_kexec.h */
++phys_addr_t hakios_splash_base;
++size_t hakios_splash_size;
++
+ static int _sde_kms_release_splash_buffer(unsigned int mem_addr,
+ 					unsigned int splash_buffer_size,
+ 					unsigned int ramdump_base,
+@@ -869,6 +873,12 @@ static int _sde_kms_release_splash_buffer(unsigned int mem_addr,
+ 		splash_buffer_size -= ramdump_buffer_size;
+ 	}
+ 
++	if (IS_ENABLED(CONFIG_KEXEC) && !hakios_splash_size) {
++		hakios_splash_base = mem_addr;
++		hakios_splash_size = splash_buffer_size;
++		return 0;
++	}
++
+ 	pfn_start = mem_addr >> PAGE_SHIFT;
+ 	pfn_end = (mem_addr + splash_buffer_size) >> PAGE_SHIFT;
+ 
+diff --git a/drivers/iommu/arm-smmu.c b/drivers/iommu/arm-smmu.c
+index 7bfe88b04..903b46adb 100644
+--- a/drivers/iommu/arm-smmu.c
++++ b/drivers/iommu/arm-smmu.c
+@@ -29,6 +29,8 @@
+ 
+ #define pr_fmt(fmt) "arm-smmu: " fmt
+ 
++#include <asm/cacheflush.h>
++#include <linux/hakios_kexec.h>
+ #include <linux/acpi.h>
+ #include <linux/acpi_iort.h>
+ #include <linux/atomic.h>
+@@ -5256,6 +5258,88 @@ static int arm_smmu_legacy_bus_init(void)
+ }
+ device_initcall_sync(arm_smmu_legacy_bus_init);
+ 
++/* include/linux/hakios_kexec.h. Tables of 4K, 3 levels (31 to 39 bits of address), as io-pgtable-arm.c writes them. */
++#define FREEZE_OA	GENMASK_ULL(47, 12)
++#define FREEZE_ENTRY(iova, level)	(((iova) >> (39 - 9 * (level))) & 511)
++
++int hakios_smmu_freeze(struct iommu_domain *domain, unsigned long iova,
++		size_t size, phys_addr_t to, phys_addr_t tables)
++{
++	struct arm_smmu_domain *smmu_domain = to_smmu_domain(domain);
++	struct arm_smmu_device *smmu = smmu_domain->smmu;
++	u64 *old, *l1, *l2, *l3, was, leaf, top, mid;
++	phys_addr_t next = tables;
++	void __iomem *cb;
++	unsigned int bits;
++	size_t at;
++
++	if (!smmu || smmu_domain->cfg.fmt != ARM_SMMU_CTX_FMT_AARCH64 ||
++	    smmu_domain->cfg.cbar == CBAR_TYPE_S2_TRANS ||
++	    (iova | size | to | tables) & (SZ_4K - 1) || PAGE_SIZE != SZ_4K)
++		return -EINVAL;
++	/* never switched off again */
++	if (arm_smmu_power_on(smmu->pwr))
++		return -EIO;
++	cb = ARM_SMMU_CB(smmu, smmu_domain->cfg.cbndx);
++	bits = 64 - (readl_relaxed(cb + ARM_SMMU_CB_TTBCR) & 63);
++	if (bits < 31 || bits > 39 ||
++	    readl_relaxed(cb + ARM_SMMU_CB_TTBCR) & (3 << 14) ||
++	    (iova + size - 1) >> bits)
++		return -ERANGE;
++
++	/* the attributes: those of the picture that is shown */
++	was = readq_relaxed(cb + ARM_SMMU_CB_TTBR0);
++	old = phys_to_virt(was & FREEZE_OA);
++	top = old[FREEZE_ENTRY(iova, 1)];
++	if ((top & 3) != 3)
++		return -ENOENT;
++	old = phys_to_virt(top & FREEZE_OA);
++	mid = old[FREEZE_ENTRY(iova, 2)];
++	leaf = mid;
++	if ((mid & 3) == 3) {
++		old = phys_to_virt(mid & FREEZE_OA);
++		leaf = old[FREEZE_ENTRY(iova, 3)];
++		if ((leaf & 3) != 3)
++			return -ENOENT;
++	} else if ((mid & 3) != 1) {
++		return -ENOENT;
++	}
++	/* a page, not a block, and not one of a contiguous run */
++	leaf = (leaf & ~(FREEZE_OA | BIT_ULL(52))) | 3;
++	top = (top & ~FREEZE_OA) | 3;
++
++	memset(phys_to_virt(tables), 0, HAKIOS_FREEZE_TABLES);
++	l1 = phys_to_virt(next);
++	next += SZ_4K;
++	for (at = 0; at < size; at += SZ_4K) {
++		u64 *e = &l1[FREEZE_ENTRY(iova + at, 1)];
++
++		if (!*e) {
++			*e = next | top;
++			next += SZ_4K;
++		}
++		l2 = phys_to_virt(*e & FREEZE_OA);
++		e = &l2[FREEZE_ENTRY(iova + at, 2)];
++		if (!*e) {
++			if (next >= tables + HAKIOS_FREEZE_TABLES)
++				return -ENOSPC;
++			*e = next | top;
++			next += SZ_4K;
++		}
++		l3 = phys_to_virt(*e & FREEZE_OA);
++		l3[FREEZE_ENTRY(iova + at, 3)] = (to + at) | leaf;
++	}
++	__dma_flush_area(phys_to_virt(tables), HAKIOS_FREEZE_TABLES);
++
++	/* one write: there is no moment without a picture */
++	writeq_relaxed((was & ~FREEZE_OA) | tables, cb + ARM_SMMU_CB_TTBR0);
++	writel(0, cb + ARM_SMMU_CB_S1_TLBIALL);
++	arm_smmu_tlb_sync_context(smmu_domain);
++	if ((readq_relaxed(cb + ARM_SMMU_CB_TTBR0) & FREEZE_OA) != tables)
++		return -EACCES;
++	return 0;
++}
++
+ static int arm_smmu_device_remove(struct platform_device *pdev)
+ {
+ 	struct arm_smmu_device *smmu = platform_get_drvdata(pdev);
+diff --git a/drivers/soc/qcom/watchdog_v2.c b/drivers/soc/qcom/watchdog_v2.c
+index c345fc8a6..4ded177ca 100644
+--- a/drivers/soc/qcom/watchdog_v2.c
++++ b/drivers/soc/qcom/watchdog_v2.c
+@@ -11,6 +11,7 @@
+  */
+ 
+ #include <linux/module.h>
++#include <linux/kexec.h>
+ #include <linux/kernel.h>
+ #include <linux/io.h>
+ #include <linux/delay.h>
+@@ -934,7 +935,21 @@ static const struct dev_pm_ops msm_watchdog_dev_pm_ops = {
+ 	SET_NOIRQ_SYSTEM_SLEEP_PM_OPS(msm_watchdog_suspend, msm_watchdog_resume)
+ };
+ 
++/* The kernel that kexec starts does not know of this watchdog: it would end it after some seconds. */
++static void msm_watchdog_shutdown(struct platform_device *pdev)
++{
++	struct msm_watchdog_data *wdog_dd = platform_get_drvdata(pdev);
++
++	if (!kexec_in_progress || !wdog_dd)
++		return;
++	mutex_lock(&wdog_dd->disable_lock);
++	if (enable)
++		wdog_disable(wdog_dd);
++	mutex_unlock(&wdog_dd->disable_lock);
++}
++
+ static struct platform_driver msm_watchdog_driver = {
++	.shutdown = msm_watchdog_shutdown,
+ 	.probe = msm_watchdog_probe,
+ 	.remove = msm_watchdog_remove,
+ 	.driver = {
+diff --git a/include/linux/hakios_kexec.h b/include/linux/hakios_kexec.h
+new file mode 100644
+index 000000000..cbb1772bb
+--- /dev/null
++++ b/include/linux/hakios_kexec.h
+@@ -0,0 +1,26 @@
++/* SPDX-License-Identifier: GPL-2.0 */
++/*
++ * What a kernel started by kexec needs left as the boot loader left it: the screen, showing the memory the boot loader
++ * showed (cont_splash_region), and no watchdog. For HakiOS on the Moto G60.
++ */
++#ifndef _LINUX_HAKIOS_KEXEC_H
++#define _LINUX_HAKIOS_KEXEC_H
++
++#include <linux/types.h>
++
++struct iommu_domain;
++
++/* cont_splash_region, kept instead of given to the system (sde_kms.c); 0 if there was none */
++extern phys_addr_t hakios_splash_base;
++extern size_t hakios_splash_size;
++
++/*
++ * arm-smmu.c: from here on, what a master of this domain reads at iova..iova+size is the memory at to. The translation
++ * goes into tables of its own at tables (HAKIOS_FREEZE_TABLES bytes, nobody's memory), so it outlives this kernel. Nothing
++ * else of the domain stays mapped.
++ */
++#define HAKIOS_FREEZE_TABLES	(16 * 4096)
++int hakios_smmu_freeze(struct iommu_domain *domain, unsigned long iova,
++		size_t size, phys_addr_t to, phys_addr_t tables);
++
++#endif

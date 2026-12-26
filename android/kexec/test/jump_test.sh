@@ -1,0 +1,51 @@
+#!/bin/bash
+# The jump, in QEMU: the Android kernel -> hakios-start -> kexec -> U-Boot -> HakiOS's loader -> XNU -> /sbin/launchd.
+# QEMU's machine is not the phone: this says nothing of the phone's screen, watchdog or other processors.
+#
+#   test/jump_test.sh IMAGE U-BOOT-QEMUTEST.bin IMAGE.hkub [LOG]
+#
+# IMAGE: the test twin of the phone's kernel (build_kernel.sh qemu).
+set -eu
+cd "$(dirname "$0")/.."
+KERNEL=${1:?kernel} UBOOT=${2:?U-Boot} HKUB=${3:?container} LOG=${4:-}
+W=$(mktemp -d); trap 'rm -rf "$W"' EXIT
+mkdir -p "$W/r/dev" "$W/r/proc" "$W/r/sys"
+CC=${CC_ARM64:-aarch64-linux-gnu-gcc}
+"$CC" -static -s -O2 -Wall -Wextra -Werror -o "$W/r/hakios-start" hakios-start.c
+"$CC" -static -s -O2 -Wall -o "$W/r/init" test/init.c
+python3 -I - "$UBOOT" "$HKUB" "$W/r" <<'PY'
+import gzip, struct, sys
+u, h, out = open(sys.argv[1], 'rb').read(), open(sys.argv[2], 'rb').read(), sys.argv[3]
+pad = lambda b: b + bytes(-len(b) % 4096)
+if u[56:60] != b'ARMd':	# QEMU's U-Boot has no image header as the phone's has: a page in front with one, that jumps over itself
+    u = struct.pack('<2I6Q4sI', 0x14000400, 0, 0, len(u) + (2 << 20), 10, 0, 0, 0, b'ARMd', 0).ljust(4096, b'\0') + u
+k = gzip.compress(u, mtime=0)
+img = pad(struct.pack('<8sIIII4II1536s', b'ANDROID!', len(k), len(h), 0, 1580, 0, 0, 0, 0, 3, b'')) + pad(k) + pad(h)
+open(out + '/good.img', 'wb').write(img)
+bad = bytearray(img[:4096 + len(pad(k))]); bad[4096 + 300000] ^= 1; struct.pack_into('<I', bad, 12, 0)
+open(out + '/bad.img', 'wb').write(bad)
+open(out + '/short.img', 'wb').write(img[:len(img) // 2])
+PY
+(cd "$W/r" && find . | cpio -o -H newc --quiet) | gzip -1 > "$W/initrd"
+timeout "${SECONDS_MAX:-150}" qemu-system-aarch64 -M virt,gic-version=3 -cpu cortex-a76 -smp 8 -m 6G -accel tcg,tb-size=384 -nic none \
+	-kernel "$KERNEL" -initrd "$W/initrd" -append "console=ttyAMA0 panic=1" -device ramfb -display none \
+	-serial "file:$W/log" -monitor none -no-reboot 2> "$W/err" &
+pid=$!
+while kill -0 $pid 2> /dev/null && ! grep -aq 'a shell on the console\|test: still here' "$W/log" 2> /dev/null; do sleep 1; done
+kill $pid 2> /dev/null || true
+wait $pid 2> /dev/null || true
+[ -z "$LOG" ] || cp "$W/log" "$LOG"
+failed=0
+has() { if grep -aq "$2" "$W/log"; then echo "ok   $1"; else echo "FAIL $1"; failed=1; fi; }
+has 'the kernel runs on 8 processors' 'cpus online: 0-7'
+has 'a machine that is not a Moto G60 is refused' 'NO: \(this is not a Moto G60\|the kernel is not where\)'
+has 'a damaged U-Boot is refused' 'NO: U-Boot in /bad.img is damaged'
+has 'an image that is cut off is refused' 'NO: /short.img is cut off'
+has 'the image is loaded' 'test: kexec_loaded 1'
+has 'and unloaded' 'test: kexec_loaded 0'
+has 'the kernel jumps' 'Bye!'
+has 'U-Boot starts after the jump' '^U-Boot .*20[0-9][0-9]'
+has 'the loader starts' 'XNULOADER'
+has 'the XNU kernel starts' 'Darwin Kernel Version'
+has 'user space starts' 'user space: /sbin/launchd, pid 1'
+exit $failed

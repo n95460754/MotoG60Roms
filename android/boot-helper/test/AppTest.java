@@ -35,12 +35,14 @@ import org.robolectric.shadows.ShadowAlertDialog;
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 public class AppTest {
     static final Path FAKE = Paths.get(System.getenv("FAKE"));
+    static final int START = 1, REBOOT = 2;
     MainActivity app;
 
     @Before
     public void fresh() throws Exception {
         Files.deleteIfExists(FAKE.resolve("log"));
         phone("hanoip", "unlocked", "0");
+        kernel("U-Boot 0x80080000, device tree\nOK: ready");
         battery(80);
         charging(false);
         app = Robolectric.setupActivity(MainActivity.class);
@@ -51,6 +53,10 @@ public class AppTest {
         Files.writeString(FAKE.resolve("uid"), uid);
         Files.writeString(FAKE.resolve("cmdline"), "a=1 androidboot.serialno=SECRET"
                 + (state == null ? "" : " androidboot.vbmeta.device_state=" + state) + " b=2\n");
+    }
+
+    static void kernel(String says) throws Exception {
+        Files.writeString(FAKE.resolve("kernel"), says + "\n");
     }
 
     static void battery(int percent) {
@@ -128,7 +134,7 @@ public class AppTest {
 
     @Test
     public void nothingHappensByItself() {
-        assertFalse(button(1).isEnabled());
+        assertFalse(button(START).isEnabled() || button(REBOOT).isEnabled());
         assertFalse("su is not asked at the start", Files.exists(FAKE.resolve("log")));
     }
 
@@ -136,21 +142,71 @@ public class AppTest {
     public void goodPhoneRestartsOnlyAfterYes() throws Exception {
         check();
         picture("good.png");
-        assertTrue(said(), button(1).isEnabled() && said().contains("отключен") && !said().contains("SECRET"));
-        button(1).performClick();
+        assertTrue(said(), button(REBOOT).isEnabled() && said().contains("отключен") && !said().contains("SECRET"));
+        button(REBOOT).performClick();
         assertEquals("not before yes", List.of(), done());
         answer(DialogInterface.BUTTON_NEGATIVE);
         assertEquals("no means no", List.of(), done());
-        button(1).performClick();
+        button(REBOOT).performClick();
         answer(DialogInterface.BUTTON_POSITIVE);
         assertEquals(List.of("REBOOT"), done());
     }
 
     void refused(String why) throws Exception {
         check();
-        assertFalse(said(), button(1).isEnabled());
+        assertFalse(said(), button(REBOOT).isEnabled() || button(START).isEnabled());
         assertTrue(said(), said().contains(why));
         assertEquals(List.of(), done());
+    }
+
+    @Test
+    public void startsOnlyAfterYes() throws Exception {
+        check();
+        assertTrue(said(), button(START).isEnabled() && said().contains("може сам"));
+        button(START).performClick();
+        assertEquals("not before yes", List.of(), done());
+        answer(DialogInterface.BUTTON_NEGATIVE);
+        assertEquals("no means no", List.of(), done());
+        button(START).performClick();
+        answer(DialogInterface.BUTTON_POSITIVE);
+        assertEquals(List.of("START"), done());
+    }
+
+    @Test
+    public void noKexecLocksOnlyStart() throws Exception {
+        kernel("NO: this kernel has no kexec");
+        check();
+        picture("nokexec.png");
+        assertTrue(said(), said().contains("заключен. Това ядро няма kexec"));
+        assertFalse(button(START).isEnabled());
+        assertTrue(button(REBOOT).isEnabled());
+    }
+
+    @Test
+    public void kexecGoneBeforeYes() throws Exception {
+        check();
+        button(START).performClick();
+        kernel("NO: does not fit");
+        answer(DialogInterface.BUTTON_POSITIVE);
+        assertEquals("checked again before the start", List.of(), done());
+        assertTrue(said(), said().contains("does not fit"));
+    }
+
+    @Test
+    public void earlierStartIsTold() throws Exception {
+        Files.writeString(app.getFilesDir().toPath().resolve("start.log"), "OK: loaded\nNO: no /dev/dri/card0; Android goes on\n");
+        check();
+        assertTrue(said(), said().contains("Предишният опит каза: OK: loaded\nNO: no /dev/dri/card0"));
+        assertTrue("an OK of the log is not the answer", button(START).isEnabled());
+        kernel("NO: this kernel has no kexec");
+        check();
+        assertFalse(button(START).isEnabled());
+    }
+
+    @Test
+    public void startNeedsTheBatteryToo() throws Exception {
+        battery(30);
+        refused("трябва над 50%");
     }
 
     @Test
@@ -183,8 +239,8 @@ public class AppTest {
         charging(true);
         check();
         picture("charging.png");
-        assertTrue(said(), button(1).isEnabled() && said().contains("20%, зарежда се"));
-        button(1).performClick();
+        assertTrue(said(), button(REBOOT).isEnabled() && said().contains("20%, зарежда се"));
+        button(REBOOT).performClick();
         answer(DialogInterface.BUTTON_POSITIVE);
         assertEquals(List.of("REBOOT"), done());
     }
@@ -194,7 +250,7 @@ public class AppTest {
         battery(20);
         charging(true);
         check();
-        button(1).performClick();
+        button(REBOOT).performClick();
         charging(false);
         answer(DialogInterface.BUTTON_POSITIVE);
         assertEquals(List.of(), done());
@@ -211,13 +267,13 @@ public class AppTest {
     public void stateNotSeen() throws Exception {
         phone("hanoip", null, "0");
         check();
-        assertTrue(said(), said().contains("? Bootloader") && button(1).isEnabled());
+        assertTrue(said(), said().contains("? Bootloader") && button(REBOOT).isEnabled());
     }
 
     @Test
     public void batteryFellBeforeYes() throws Exception {
         check();
-        button(1).performClick();
+        button(REBOOT).performClick();
         battery(20);
         answer(DialogInterface.BUTTON_POSITIVE);
         assertEquals("checked again before the restart", List.of(), done());

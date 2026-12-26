@@ -12,8 +12,20 @@ final class Check {
     static final String REBOOT = "/system/bin/reboot bootloader";
     static final int BATTERY = 50;
 
+    /** ../kexec/hakios-start.c. The files are the app's own, in dir; the log of an earlier start is shown again. */
+    static String kexecCheck(String dir) {
+        return "cd '" + dir + "' && chmod 700 hakios-start && { [ ! -s start.log ] || { echo LOG; tail -n 5 start.log; echo END; }; "
+                + "./hakios-start check stage0.img; }";
+    }
+
+    static String kexecGo(String dir) {
+        return "cd '" + dir + "' && ./hakios-start go stage0.img > start.log 2>&1 < /dev/null";
+    }
+
     final List<String> lines = new ArrayList<>();
     boolean ready = true;
+    /** This phone can start U-Boot by itself. */
+    boolean start;
 
     static Check of(Root.Result root, int battery, boolean charging) {
         Check c = new Check();
@@ -40,6 +52,27 @@ final class Check {
             c.add(battery > BATTERY, level + (battery > BATTERY ? "" : ", трябва над " + BATTERY + "% или да се зарежда"));
         }
         return c;
+    }
+
+    /** The answer of kexecCheck. No is not an error: the way over the bootloader is still there. */
+    void kexec(Root.Result r) {
+        String said = r.out, before = "";
+        int log = said.indexOf("LOG\n"), end = said.indexOf("\nEND\n");
+        if (log == 0 && end > 0) {
+            before = said.substring(4, end).trim();
+            said = said.substring(end + 5);
+        }
+        start = ready && r.code == 0 && said.contains("OK: ready");
+        if (start) {
+            lines.add("✓ Ядрото има kexec: този телефон може сам");
+        } else if (said.contains("this kernel has no kexec")) {
+            lines.add("– Старт без друго устройство: заключен. Това ядро няма kexec");
+        } else {
+            lines.add("– Старт без друго устройство: заключен. " + said.trim());
+        }
+        if (!before.isEmpty()) {
+            lines.add("Предишният опит каза: " + before);
+        }
     }
 
     private void add(boolean ok, String line) {

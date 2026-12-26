@@ -13,6 +13,8 @@ cat > "$FAKE/bin/su" <<'SU'
 case $2 in
 "/system/bin/reboot bootloader") echo REBOOT >> "$FAKE/log" ;;
 *reboot*) echo BAD >> "$FAKE/log"; exit 9 ;;
+*"hakios-start go stage0.img"*) echo START >> "$FAKE/log" ;;
+*"hakios-start check stage0.img"*) echo LOOK >> "$FAKE/log"; exec sh -c "$(printf %s "$2" | sed "s|./hakios-start check|$FAKE/kexec|")" ;;
 *) echo LOOK >> "$FAKE/log"; exec sh -c "$2" ;;
 esac
 SU
@@ -29,7 +31,13 @@ cat > "$FAKE/bin/cat" <<'CAT'
 [ "$1" = /proc/cmdline ] && exec /bin/cat "$FAKE/cmdline"
 exec /bin/cat "$@"
 CAT
-chmod +x "$FAKE"/bin/*
+cat > "$FAKE/kexec" <<'KEXEC'
+#!/bin/sh
+[ -x ./hakios-start ] && [ -s "$1" ] || { echo "NO: files missing"; exit 1; }
+/bin/cat "$FAKE/kernel"
+grep -q ^OK "$FAKE/kernel"
+KEXEC
+chmod +x "$FAKE/kexec" "$FAKE"/bin/*
 printf 'android_resource_apk=%s\nandroid_merged_manifest=%s\n' "$(realpath "$APK")" "$PWD/AndroidManifest.xml" \
 	> "$w/c/com/android/tools/test_config.properties"
 "$BUILD_TOOLS/aapt2" compile --dir res -o "$w/r.zip"

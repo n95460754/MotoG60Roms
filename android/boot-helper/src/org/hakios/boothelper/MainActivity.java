@@ -8,10 +8,15 @@ import android.widget.Button;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
+import java.io.File;
+import java.io.IOException;
+import java.io.InputStream;
+import java.nio.file.Files;
+import java.nio.file.StandardCopyOption;
 
 public final class MainActivity extends Activity {
     private TextView state;
-    private Button check, reboot;
+    private Button check, start, reboot;
 
     @Override
     protected void onCreate(Bundle saved) {
@@ -23,22 +28,28 @@ public final class MainActivity extends Activity {
         text(page).setText(R.string.intro);
         check = button(page, R.string.check);
         state = text(page);
+        start = button(page, R.string.start);
+        start.setEnabled(false);
         reboot = button(page, R.string.reboot);
         reboot.setEnabled(false);
         TextView pc = text(page);
         pc.setText(R.string.pc);
         pc.setTextIsSelectable(true);
-        check.setOnClickListener(v -> look(false));
+        check.setOnClickListener(v -> look(null));
+        start.setOnClickListener(v -> new AlertDialog.Builder(this).setTitle(R.string.ask_start)
+                .setMessage(R.string.conditions_start).setNegativeButton(R.string.no, null)
+                .setPositiveButton(R.string.yes_start, (d, w) -> look(start)).show());
         reboot.setOnClickListener(v -> new AlertDialog.Builder(this).setTitle(R.string.ask).setMessage(R.string.conditions)
-                .setNegativeButton(R.string.no, null).setPositiveButton(R.string.yes, (d, w) -> look(true)).show());
+                .setNegativeButton(R.string.no, null).setPositiveButton(R.string.yes, (d, w) -> look(reboot)).show());
         ScrollView scroll = new ScrollView(this);
         scroll.addView(page);
         setContentView(scroll);
     }
 
-    /** Checks; with go, and only if all is still well, restarts. */
-    private void look(boolean go) {
+    /** Checks; and only if all is still well, does what the button asked for (null: nothing). */
+    private void look(Button go) {
         check.setEnabled(false);
+        start.setEnabled(false);
         reboot.setEnabled(false);
         state.setText(R.string.checking);
         BatteryManager power = getSystemService(BatteryManager.class);
@@ -46,7 +57,18 @@ public final class MainActivity extends Activity {
         boolean charging = power.isCharging();
         new Thread(() -> {
             Check c = Check.of(Root.run(Check.SCRIPT), battery, charging);
-            Root.Result r = go && c.ready ? Root.run(Check.REBOOT) : null;
+            String dir = getFilesDir().getPath();
+            if (c.ready) {
+                try {
+                    unpack("hakios-start");
+                    unpack("stage0.img");
+                    c.kexec(Root.run(Check.kexecCheck(dir)));
+                } catch (IOException e) {
+                    c.kexec(new Root.Result(-1, e.toString()));
+                }
+            }
+            Root.Result r = go == reboot && c.ready ? Root.run(Check.REBOOT)
+                    : go == start && c.start ? Root.run(Check.kexecGo(dir)) : null;
             runOnUiThread(() -> {
                 String said = String.join("\n", c.lines) + "\n\n" + getString(c.ready ? R.string.ready : R.string.stop);
                 if (r != null && r.code != 0) {
@@ -55,8 +77,15 @@ public final class MainActivity extends Activity {
                 state.setText(said);
                 check.setEnabled(true);
                 reboot.setEnabled(c.ready);
+                start.setEnabled(c.start);
             });
         }).start();
+    }
+
+    private void unpack(String name) throws IOException {
+        try (InputStream in = getAssets().open(name)) {
+            Files.copy(in, new File(getFilesDir(), name).toPath(), StandardCopyOption.REPLACE_EXISTING);
+        }
     }
 
     private TextView text(LinearLayout page) {

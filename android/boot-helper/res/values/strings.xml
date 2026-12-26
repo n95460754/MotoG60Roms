@@ -1,16 +1,20 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app">HakiOS старт</string>
-    <string name="intro">Проверява телефона и го рестартира в bootloader. Оттам компютър или втори телефон зарежда първия тест (U-Boot) само в паметта. Този телефон не може сам. Приложението не записва нищо по дяловете.</string>
+    <string name="intro">Пуска първия тест на HakiOS (U-Boot) само в паметта. По дяловете не се записва нищо.\n\nСтарт: телефонът скача сам, без друго устройство. Работи само с ядро с kexec, а това в PixelOS няма. Bootloader: тестът идва от компютър или втори телефон.</string>
     <string name="check">1. Провери телефона</string>
-    <string name="reboot">2. Рестартирай в bootloader</string>
+    <string name="reboot">Или: рестартирай в bootloader</string>
+    <string name="start">2. Старт</string>
     <string name="checking">Проверявам… Ако се появи въпрос за root, разреши го.</string>
     <string name="ready">Може да продължиш.</string>
     <string name="stop">Спри дотук: има нещо за оправяне.</string>
     <string name="pc">После от компютър с USB кабел (или от втори Android телефон с OTG кабел и fastboot, непробвано):\n\nfastboot boot stage0.img\n\nСамо boot. Никога flash, erase, format, set_active или flashing lock.\n\nКъм Android: задръж бутона за включване 10–20 секунди.</string>
     <string name="ask">Рестартиране в bootloader?</string>
     <string name="conditions">Продължи само ако:\n• до теб има възрастен и собственикът е съгласен\n• има пълен backup\n• компютърът (или вторият телефон) и кабелът са готови\n\nСнимай си командата, защото приложението ще се затвори.</string>
+    <string name="ask_start">Старт на U-Boot?</string>
+    <string name="conditions_start">Непробвано на истински телефон.\n\nПродължи само ако:\n• до теб има възрастен и собственикът е съгласен\n• има пълен backup\n• всичко е запазено: Android спира веднага\n\nЕкранът може да остане черен. Към Android: задръж бутона за включване 10–20 секунди.</string>
+    <string name="yes_start">Старт</string>
     <string name="yes">Рестартирай</string>
     <string name="no">Отказ</string>
-    <string name="failed">Рестартирането не стана: </string>
+    <string name="failed">Не стана: </string>
 </resources>
