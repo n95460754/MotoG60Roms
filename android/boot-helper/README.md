@@ -9,6 +9,9 @@ PixelOS's kernel has no kexec, so the app loads it as a module, [`hakios_kexec-*
 is one for PixelOS 17.0-20261125 and one for 17.0-20261209. With any other version the button stays locked and says so.
 The outcome of a start that failed is kept in the app's own folder and shown at the next check.
 
+**Report of the last attempt** only reads: the tool's log, the restart reason and the end of the old kernel's log in `/sys/fs/pstore`.
+It is shown and copied, and sent nowhere. Lines that look like serial numbers, IMEI, network names or addresses are left out.
+
 **Restart in the bootloader** works with any kernel. A computer then sends the image:
 
     fastboot boot stage0.img
@@ -17,11 +20,12 @@ A second Android phone with a USB OTG cable and `fastboot` may do instead. Not t
 
 | Check, 26 December 2026 | Result |
 | --- | --- |
-| `test/run.sh`: the app in Robolectric with a stand-in for `su` | 16 of 16 |
-| On a phone, 1.4 on PixelOS 17.0-20261125 | the check works, and rightly locked the start: 1.4 had no module for it. The start is **not tried** |
+| `test/run.sh`: the app in Robolectric with a stand-in for `su` | 18 of 18 |
+| On a phone, 1.4 on PixelOS 17.0-20261125 | the check works, and rightly locked the start: 1.4 had no module for it. |
+| On the same phone, 1.5, start pressed | the phone restarted and PixelOS came back, not HakiOS. The cause is **not known yet** |
 
 `build.sh` builds it. It needs `stage2.img` from `tools/make_image.sh` and the module from
 `../kexec/build_kernel.sh`.
 Inside: that image ([kernel, its source and licences](../../build/kernel-hanoip/README.md), U-Boot from `uefi/u-boot`, GPL-2.0) the module and `hakios-start` (GPL-2.0, `../kexec`, linked with glibc, LGPL-2.1).
 `boot-helper.apk` is signed with a key that is not kept: a later version may ask to remove this one first.
-SHA-256: `46706474d0d574407e92e834bec890e34a69e06cb087de25b6fcfae9ed150d5f`
+SHA-256: `3390e70307455293ac8dbeea296377e8f692c49e96f0777977fa5db274c364f9`

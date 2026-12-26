@@ -281,4 +281,32 @@ public class AppTest {
         answer(DialogInterface.BUTTON_POSITIVE);
         assertEquals("checked again before the restart", List.of(), done());
     }
+
+    @Test
+    public void reportIsShownAndCopied() throws Exception {
+        Files.writeString(app.getFilesDir().toPath().resolve("start.log"), "OK: loaded\n");
+        button(3).performClick();
+        for (int i = 0; i < 200 && !button(3).isEnabled(); i++) {
+            Thread.sleep(25);
+            idle();
+        }
+        assertTrue(said(), said().contains("== start.log\nOK: loaded") && said().contains("== pstore"));
+        String copy = app.getSystemService(android.content.ClipboardManager.class).getPrimaryClip().getItemAt(0).getText().toString();
+        assertTrue(copy, copy.contains("OK: loaded"));
+        assertEquals("it only reads", List.of(), done());
+        picture("report.png");
+    }
+
+    @Test
+    public void reportLeavesPrivateLinesOut() throws Exception {
+        Path d = Files.createDirectories(FAKE.resolve("pstore"));
+        Files.writeString(d.resolve("console-ramoops-0"), "[1.0] hakios: 1 screens, 5 planes, context bank 3: 0\n"
+                + "cmdline androidboot.x=SECRET\nwlan SSID SECRET\nmac aa:bb:cc:dd:ee:ff SECRET\nip 192.168.0.9 SECRET\nIMEI SECRET\n"
+                + "usb SerialNumber SECRET\n[2.0] hakios: jumping\n");
+        String cmd = Check.report("/nowhere").replace("/sys/fs/pstore", d.toString());
+        Process p = new ProcessBuilder("sh", "-c", cmd).redirectErrorStream(true).start();
+        String out = new String(p.getInputStream().readAllBytes(), java.nio.charset.StandardCharsets.UTF_8);
+        assertTrue(out, out.contains("context bank 3") && out.contains("hakios: jumping"));
+        assertFalse(out, out.contains("SECRET"));
+    }
 }

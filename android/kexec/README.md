@@ -9,7 +9,7 @@ Android's kernel can hand the phone over to another one: `kexec`. PixelOS has it
 
 `hakios-start` checks the phone, lays everything out and jumps, with whichever of the two is there.
 
-**The jump has never run on a phone.** In QEMU the way works from end to end. QEMU has no Snapdragon, so the screen, the watchdog and the
+**The jump has not yet worked on a phone.** In QEMU the way works from end to end. QEMU has no Snapdragon, so the screen, the watchdog and the
 other processors of the phone are untested.
 
 ## The module
@@ -42,7 +42,7 @@ functions. `/proc/config.gz` of these ROMs is not their real configuration.
 | `test/plan_test.sh`: where it all goes, with the phone's device tree | 10 of 10 |
 | `test/freeze_test.sh`: the page tables for the screen, in a model, module and patch | 21 of 21 each |
 | The part of `module/jump.S` that exchanges the screen's memory | **read only, not run** |
-| On a phone | root, model and battery pass the app's check; the jump is **not tried** |
+| On a phone | root, model and battery pass the app's check; the first try of the jump ended in PixelOS again, cause **not known yet** |
 
 With `ROM=1` the way ends at the loader because QEMU then has nobody to answer the loader's HVC calls. The twins have a serial port
 more, and `hvc` for `smc` in `scm.c`, since QEMU has no secure world.

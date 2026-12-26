@@ -5,6 +5,8 @@
     <string name="check">1. Провери телефона</string>
     <string name="reboot">Или: рестартирай в bootloader (с компютър)</string>
     <string name="start">2. Рестартирай в HakiOS</string>
+    <string name="report">Отчет от последния опит</string>
+    <string name="copied">Отчетът е копиран. Постави го в чата или го снимай. Прегледай го, преди да го пратиш.</string>
     <string name="checking">Проверявам… Ако се появи въпрос за root, разреши го.</string>
     <string name="ready">Може да продължиш.</string>
     <string name="stop">Спри дотук: има нещо за оправяне.</string>

@@ -2,6 +2,8 @@ package org.hakios.boothelper;
 
 import android.app.Activity;
 import android.app.AlertDialog;
+import android.content.ClipData;
+import android.content.ClipboardManager;
 import android.os.BatteryManager;
 import android.os.Bundle;
 import android.widget.Button;
@@ -16,7 +18,7 @@ import java.nio.file.StandardCopyOption;
 
 public final class MainActivity extends Activity {
     private TextView state;
-    private Button check, start, reboot;
+    private Button check, start, reboot, report;
 
     @Override
     protected void onCreate(Bundle saved) {
@@ -28,14 +30,17 @@ public final class MainActivity extends Activity {
         text(page).setText(R.string.intro);
         check = button(page, R.string.check);
         state = text(page);
+        state.setTextIsSelectable(true);
         start = button(page, R.string.start);
         start.setEnabled(false);
         reboot = button(page, R.string.reboot);
         reboot.setEnabled(false);
+        report = button(page, R.string.report);
         TextView pc = text(page);
         pc.setText(R.string.pc);
         pc.setTextIsSelectable(true);
         check.setOnClickListener(v -> look(null));
+        report.setOnClickListener(v -> tell());
         start.setOnClickListener(v -> new AlertDialog.Builder(this).setTitle(R.string.ask_start)
                 .setMessage(R.string.conditions_start).setNegativeButton(R.string.no, null)
                 .setPositiveButton(R.string.yes_start, (d, w) -> look(start)).show());
@@ -83,6 +88,20 @@ public final class MainActivity extends Activity {
                 check.setEnabled(true);
                 reboot.setEnabled(c.ready);
                 start.setEnabled(c.start);
+            });
+        }).start();
+    }
+
+    /** The last start's report: on the screen and in the clipboard. Nothing is sent anywhere. */
+    private void tell() {
+        report.setEnabled(false);
+        state.setText(R.string.checking);
+        new Thread(() -> {
+            Root.Result r = Root.run(Check.report(getFilesDir().getPath()));
+            runOnUiThread(() -> {
+                getSystemService(ClipboardManager.class).setPrimaryClip(ClipData.newPlainText("HakiOS", r.out));
+                state.setText(getString(R.string.copied) + "\n\n" + r.out.trim());
+                report.setEnabled(true);
             });
         }).start();
     }

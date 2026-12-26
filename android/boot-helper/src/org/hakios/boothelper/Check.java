@@ -22,6 +22,22 @@ final class Check {
         return "cd '" + dir + "' && ./hakios-start go stage2.img > start.log 2>&1 < /dev/null";
     }
 
+    /**
+     * What is left of the last start: the tool's own words, why the phone says it restarted, and the end of the old kernel's log
+     * that the memory kept (pstore). Only reads. Lines that may name the phone or its networks are left out.
+     */
+    static String report(String dir) {
+        return "echo '== start.log'; tail -n 20 '" + dir + "/start.log' 2>&1; "
+                + "echo '== restart'; for p in ro.boot.bootreason sys.boot.reason sys.boot.reason.last; do echo $p=$(getprop $p); done; "
+                + "echo \"up $(cut -d. -f1 /proc/uptime) s\"; uname -rv; "
+                + "echo '== pstore'; ls /sys/fs/pstore 2>&1; "
+                + "for f in /sys/fs/pstore/dmesg-ramoops-0 /sys/fs/pstore/console-ramoops-0 /sys/fs/pstore/console-ramoops; do "
+                + "[ -s $f ] || continue; echo \"== $f\"; grep -a hakios $f | tail -n 10; echo ...; tail -n 60 $f; done 2>&1 "
+                + "| grep -avE '" + PRIVATE + "' | cut -c1-200";
+    }
+
+    static final String PRIVATE = "[Ss]erial|androidboot|[Ii][Mm][Ee][Ii]|[Ss][Ss][Ii][Dd]|([0-9A-Fa-f]{2}:){3}|([0-9]{1,3}[.]){3}[0-9]";
+
     final List<String> lines = new ArrayList<>();
     boolean ready = true;
     /** This phone can start HakiOS by itself. */
