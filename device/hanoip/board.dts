@@ -25,6 +25,20 @@
 		volume-up-name = "GPIO2 of the PM6150L";
 	};
 
+	// ILI7807S (compatible "tchip,ilitek") on spi@a80000, "qupv3_se6_spi": QUPv3 wrapper 1, engine 0. Clocks and votes:
+	// gcc-sdmmagpie.c. Pins 59-62 are the engine's (qup10 = function 1), 8 and 9 the DT's touch,reset-gpio and
+	// touch,irq-gpio; all in the TLMM's north tile (pinctrl-sdmmagpie.c). No supply: the chip has its power with the panel.
+	// For the driver "touch-ili7807s" (drivers/touch), which is not in `features` until it has run on the phone.
+	touch {
+		serial-engine = <0x00a80000>;
+		clocks = <0x1800c 0x18010 0x18014>;     // gcc_qupv3_wrap_1_m_ahb, ..._s_ahb, gcc_qupv3_wrap1_s0
+		vote-register = <0x5200c>;
+		votes = <18 19 20 21 22>;       // core 2x, core, m-ahb, s-ahb, the engine
+		bus-pins = <59 60 61 62>;       // data in, data out, clock, chip select
+		interrupt = <9>;
+		reset = <8>;
+	};
+
 	rtc {
 		peripheral = <0x060>;
 		name = "the PM6150's RTC";

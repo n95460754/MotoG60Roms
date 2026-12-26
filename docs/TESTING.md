@@ -89,7 +89,7 @@ A feature goes into `features` in `device/hanoip/board.dts` only after its own t
 | 2 | Memory | the kernel's memory line against the phone's size | waiting |
 | 3 | Buttons | `buttons-pmic`, `buttons=1`: three presses, three log lines | waiting |
 | 4 | CPU frequency | `cpufreq-epss`, `cpufreq=1` | waiting |
-| 5 | Touch | needs an Ilitek driver | to write |
+| 5 | Touch | `touchscreen=-1`, then `touchscreen=1` | driver written, not compiled into a kernel: [DRIVERS.md](DRIVERS.md) |
 | 6 | Battery | needs a PM6150 driver from the Pixel 4a port | to port |
 | 7 | GPU, audio, Wi-Fi, Bluetooth, camera, sensors | one by one | to port |
 | Last | Storage | read only first; ask the owner before any write | off |

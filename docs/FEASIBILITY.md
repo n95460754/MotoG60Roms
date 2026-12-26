@@ -60,10 +60,10 @@ command fails exactly so and the fixed one boots.
 | Buttons, clock | PM6150 / PM6150L | `buttons-pmic`, rtc: configured, not listed yet |
 | CPU frequency | OSM block | `cpufreq-epss` with the "osm" layout: configured, not listed yet |
 | Backlight | PM6150L WLED | No driver. Darkened in software meanwhile |
-| Touch | Ilitek on SPI, firmware sent by the host at each start | **New driver needed** |
+| Touch | Ilitek on SPI, firmware sent by the host at each start | Driver written, not yet run: [DRIVERS.md](DRIVERS.md) |
 | Speaker | Awinic aw882xx at I2C 0x34 | A relative exists (`aw88261`; `sweet` has Awinic): adapt |
 | GPU | Adreno 618 | In the `sunfish` and `sweet` ports: reuse |
-| Wi-Fi, Bluetooth | WCN3990 | In the `sunfish` port: reuse with this phone's pins and memory |
+| Wi-Fi, Bluetooth | WCN3990 | In the `sunfish` port: reuse with this phone's memory addresses: [DRIVERS.md](DRIVERS.md) |
 | Storage | UFS | Exists. Stays off until everything before it works |
 | Battery, charging | PM6150 | `battery-pm6150` in the `sunfish` port: reuse |
 | Camera, sensors, modem | Not studied in depth | Last |

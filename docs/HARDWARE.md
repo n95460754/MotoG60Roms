@@ -20,7 +20,7 @@
 | RTC | PM6150, 0x6000 | DT |
 | Panel | Tianma ILI7807S, 1080 x 2460, video mode; light from the PM6150L's WLED | DT |
 | Framebuffer | region 0x9c000000, 0x1700000 bytes | DT. **To confirm on the phone** |
-| Touch | Ilitek, SPI at 0x00a80000 (SPI 0x161), 12 MHz, reset GPIO 8, interrupt GPIO 9 | DT |
+| Touch | Ilitek, SPI at 0x00a80000 (SPI 0x161), 12 MHz, reset GPIO 8, interrupt GPIO 9; bus pins 59-62; clocks 0x1800c, 0x18010, 0x18014, votes 18-22 of 0x5200c | DT, gcc-sdmmagpie.c, pinctrl-sdmmagpie.c |
 | Speaker amplifier | Awinic aw882xx, I2C 0x34, reset GPIO 43, interrupt GPIO 91 | DT |
 | Debug UART | 0x00a88000 | DT |
 | Boot image | header 3, 4096-byte pages, separate vendor_boot; 64 MiB boot partition | ROM images, BoardConfig.mk |

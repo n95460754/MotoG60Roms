@@ -6,4 +6,4 @@
 - UEFI: U-Boot, `uefi/u-boot/`, not Mu-Silicium. `boards.py doctor` therefore lists the `uefi { }` section and Silicium's files as
   missing; they are not used.
 - To confirm on the phone: framebuffer address, stride and format.
-- Missing drivers: Ilitek touch (SPI), PM6150L WLED backlight, Awinic aw882xx speaker.
+- The Ilitek touch driver is in `drivers/touch`, not yet run. Missing drivers: vibration, PM6150L WLED backlight, Awinic aw882xx speaker.

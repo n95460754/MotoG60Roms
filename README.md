@@ -14,7 +14,7 @@ in QEMU, on QEMU's hardware, not on the Moto G60's.
 | CPU initialization | Emulator only (2 cores) | same log |
 | Memory | Emulator only; hanoip's 22 fixed carve-outs checked against U-Boot's tree | `tools/check_reservations.py` |
 | Display | Not tested. Expected from the bootloader's framebuffer | needs the phone |
-| Touchscreen | No driver (Ilitek, SPI) | [hardware](docs/HARDWARE.md) |
+| Touchscreen | Driver **written**, protocol tested with a model of the chip; not compiled into a kernel, not run on the phone | [drivers](docs/DRIVERS.md) |
 | GPU | Not tested, off | |
 | Storage | Not tested, off on purpose | |
 | Audio | No driver for this phone's amplifier, off | |
@@ -27,6 +27,7 @@ in QEMU, on QEMU's hardware, not on the Moto G60's.
 - [docs/FEASIBILITY.md](docs/FEASIBILITY.md): can it work, what is missing, what other ports show
 - [docs/TESTING.md](docs/TESTING.md): **risks**, then the tests on the phone, one at a time
 - [docs/HARDWARE.md](docs/HARDWARE.md): every hardware value and where it was read
+- [docs/DRIVERS.md](docs/DRIVERS.md): every driver, where it comes from, what stops it
 - [docs/IOS-16.0.3.md](docs/IOS-16.0.3.md): what is in that IPSW and why it does not fit this kernel
 - [docs/BUILDING.md](docs/BUILDING.md): from nothing to the images
 
@@ -35,6 +36,7 @@ in QEMU, on QEMU's hardware, not on the Moto G60's.
 | Path | What |
 | --- | --- |
 | `device/hanoip/` | HakiOS device package: `board.dts`, `soc.dtsi` |
+| `drivers/touch/` | Touch driver for the Ilitek ILI7807S |
 | `uefi/u-boot/` | U-Boot for hanoip: device tree, configuration, a fix for boot header version 3, `build.sh` |
 | `tools/` | Device tree extraction and merging, the boot image packer, the reservations check |
 | `tests/chain_test.sh` | U-Boot, loader, kernel and user space started one from the other in QEMU |
