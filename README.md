@@ -14,13 +14,13 @@ in QEMU, on QEMU's hardware, not on the Moto G60's.
 | CPU initialization | Emulator only (2 cores) | same log |
 | Memory | Emulator only; hanoip's 22 fixed carve-outs checked against U-Boot's tree | `tools/check_reservations.py` |
 | Display | Not tested. Expected from the bootloader's framebuffer | needs the phone |
-| Touchscreen | Driver **written**, protocol tested with a model of the chip; not compiled into a kernel, not run on the phone | [drivers](docs/DRIVERS.md) |
+| Touchscreen | Driver **written**, protocol tested with a model of the chip; passes the compiler's check, not built into a kernel, not run on the phone | [drivers](docs/DRIVERS.md) |
 | GPU | Not tested, off | |
 | Storage | Not tested, off on purpose | |
-| Audio, vibration, flashlight | Drivers written, not compiled, not run ([docs/DRIVERS.md](docs/DRIVERS.md)), off | |
-| Brightness, battery | Drivers written or changed for this phone, tested with models only; not compiled, not run, off | [drivers](docs/DRIVERS.md) |
-| Wi-Fi, Bluetooth | Set up for this phone's wiring and memory; not compiled, not run, off | [drivers](docs/DRIVERS.md) |
-| Camera | Only a driver that finds the sensors: **no pictures**. Not compiled, not run, off | [drivers](docs/DRIVERS.md) |
+| Audio, vibration, flashlight | Drivers written, pass the compiler's check, not run ([docs/DRIVERS.md](docs/DRIVERS.md)), off | |
+| Brightness, battery | Drivers written or changed for this phone, tested with models, pass the compiler's check; not run, off | [drivers](docs/DRIVERS.md) |
+| Wi-Fi, Bluetooth | Set up for this phone's wiring and memory, passes the compiler's check; not run, off | [drivers](docs/DRIVERS.md) |
+| Camera | Only a driver that finds the sensors: **no pictures**. Passes the compiler's check, not run, off | [drivers](docs/DRIVERS.md) |
 | Darwin user space | Emulator only: HakiOS's own test `/sbin/launchd`, not Apple's | same log |
 | Home screen | Not reached | |
 

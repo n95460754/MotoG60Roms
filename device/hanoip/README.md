@@ -6,4 +6,4 @@
 - UEFI: U-Boot, `uefi/u-boot/`, not Mu-Silicium. `boards.py doctor` therefore lists the `uefi { }` section and Silicium's files as
   missing; they are not used.
 - To confirm on the phone: framebuffer address, stride and format.
-- This phone's own drivers (touch, vibration, speaker, brightness, battery, camera) are in `drivers/`, not yet compiled with the kernel or run.
+- This phone's own drivers (touch, vibration, speaker, brightness, battery, camera) are in `drivers/`, checked by the compiler, not yet built into a kernel or run.

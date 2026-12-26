@@ -8,19 +8,19 @@ The drivers come from the Pixel 4a port of HakiOS, `lopro104/hakios_kernel_googl
 
 | Part | Driver | On hanoip |
 | --- | --- | --- |
-| Touch | `touch-ili7807s`, **new**: `drivers/touch/` | Written. Its protocol part is tested with a model of the chip. The kernel part has **not been compiled** |
+| Touch | `touch-ili7807s`, **new**: `drivers/touch/` | Written. Its protocol part is tested with a model of the chip. The kernel part passes the compiler's check |
 | Buttons | `buttons-pmic` | Same wiring, in `board.dts` |
 | CPU frequency | `cpufreq-epss`, "osm" layout | In `soc.dtsi` |
 | GPU | `gpu-a618` | Same GPU. **Memory address differs**, see below |
-| Battery | `battery-pm6150`, changed: `drivers/battery/` | This phone's 6000 mAh cell and charging limits written in, tested alone. **Not compiled** with the kernel |
+| Battery | `battery-pm6150`, changed: `drivers/battery/` | This phone's 6000 mAh cell and charging limits written in, tested alone. Passes the compiler's check |
 | Bluetooth | `bluetooth-wcn-uart` | Same serial engine (0x88c000), interrupt (604), clocks and pins (38-41), same supplies. In `board.dts`. Needs the modem running and this phone's own firmware |
 | Wi-Fi | `wifi-wcn3990` | Same radio, same five supplies. Memory addresses patched, the modem's file area in a new place. The board data file has to be this phone's |
 | Audio DSP | `sm7150_adsp` | **Memory address differs** |
-| Speaker | `speaker-aw88258`, **new**: `drivers/speaker/` | Written, tested with a model of the chip, **not compiled**. Needs the audio DSP running |
-| Vibration | `haptic-pm6150`, **new**: `drivers/haptic/` | Written, tested with a model of the supply, **not compiled** |
-| Brightness | `backlight { type = "wled" }`, **new**: `drivers/backlight/` | Written, tested with a model of the chip, **not compiled** |
-| Torch | `torch-pm6150l`, changed | Same module and current (300 mA), but the rear LED is on **channel 0 only**; the Pixel lights two. Patched, **not compiled** |
-| Camera | `camera-look`, **new**: `drivers/camera/` | Finds the four sensors and says who they are. **No pictures.** Tested with a model, **not compiled** |
+| Speaker | `speaker-aw88258`, **new**: `drivers/speaker/` | Written, tested with a model of the chip, passes the compiler's check. Needs the audio DSP running |
+| Vibration | `haptic-pm6150`, **new**: `drivers/haptic/` | Written, tested with a model of the supply, passes the compiler's check |
+| Brightness | `backlight { type = "wled" }`, **new**: `drivers/backlight/` | Written, tested with a model of the chip, passes the compiler's check |
+| Torch | `torch-pm6150l`, changed | Same module and current (300 mA), but the rear LED is on **channel 0 only**; the Pixel lights two. Patched, passes the compiler's check |
+| Camera | `camera-look`, **new**: `drivers/camera/` | Finds the four sensors and says who they are. **No pictures.** Tested with a model, passes the compiler's check |
 | Storage | UFS | Exists. Off on purpose |
 
 ## Do not switch the Pixel's drivers on as they are
@@ -152,5 +152,10 @@ On `lopro104/hakios_kernel_google_sunfish` at `0e73d73`: copy the files in all d
 to `drivers/board/`, `device/hanoip` to `arch/arm64/boot/dts/hanoip`, and apply `patches/kernel/0001` to `0004`
 in order. They apply cleanly, and `tools/boards.py check` and `tools/kconfig.py check` pass, also with the new features listed.
 
-Left: compile it. Neither the drivers nor the patches have been through a compiler with the kernel's headers. Then stage by
+`kernel/syntax-check.sh` with Apple's XNU 12377.121.6, 26 December 2026: ok, 140 files compile (syntax, types, formats), all
+the drivers above among them. Its first run found a missing include in the brightness and vibration drivers; both are fixed.
+It leaves out 21 files that need the real build, `loader_return.c` among them, which `0004` changes, and 22 C++ files. It
+links nothing.
+
+Left: build the whole kernel with them (`kernel/build.sh`). Then stage by
 stage on the phone.
