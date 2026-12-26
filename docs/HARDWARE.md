@@ -1,6 +1,6 @@
 # hanoip's hardware values and their sources
 
-**DT**: the ROM's tree (base from `vendor_boot`, overlay from `dtbo`, PixelOS 17.0-20261209, SHA-256 checked against the release).
+**DT**: the ROM's tree (base from `vendor_boot`, overlay from `dtbo`, PixelOS 17.0-20261209 (also on the test phone), SHA-256 checked against the release).
 **K**: Motorola's 4.14 kernel source, `android_kernel_motorola_sm6150`. None was read on a running phone.
 
 | What | Value | Source |
