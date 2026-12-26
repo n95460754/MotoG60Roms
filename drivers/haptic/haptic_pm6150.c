@@ -20,6 +20,7 @@
 #include <pexpert/pexpert.h>
 #include <miscfs/devfs/devfs.h>
 #include <sys/conf.h>
+#include <sys/board/input.h>        /* hakios_spmi_lock() */
 #include <sys/systm.h>
 #include <sys/uio.h>
 

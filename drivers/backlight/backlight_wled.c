@@ -8,6 +8,7 @@
 #include <mach/mach_types.h>
 #include <machine/machine_routines.h>
 #include <pexpert/pexpert.h>
+#include <sys/board/input.h>        /* hakios_spmi_lock() */
 #include <sys/systm.h>
 
 #include "kernel.h"
