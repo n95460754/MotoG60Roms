@@ -37,6 +37,7 @@ in QEMU, on QEMU's hardware, not on the Moto G60's.
 | --- | --- |
 | `device/hanoip/` | HakiOS device package: `board.dts`, `soc.dtsi` |
 | `drivers/touch/` | Touch driver for the Ilitek ILI7807S |
+| `patches/kernel/` | For the Pixel 4a kernel tree: the touch driver registered, hanoip's memory addresses |
 | `uefi/u-boot/` | U-Boot for hanoip: device tree, configuration, a fix for boot header version 3, `build.sh` |
 | `tools/` | Device tree extraction and merging, the boot image packer, the reservations check |
 | `tests/chain_test.sh` | U-Boot, loader, kernel and user space started one from the other in QEMU |

@@ -1,0 +1,74 @@
+diff --git a/drivers/board/adreno_a618.c b/drivers/board/adreno_a618.c
+index e4f1a31..d88602a 100644
+--- a/drivers/board/adreno_a618.c
++++ b/drivers/board/adreno_a618.c
+@@ -2557,7 +2557,7 @@ step_core_space(void)
+  * kept. A kernel before this one may have left a shader loaded: TrustZone is first asked to give
+  * it up, as the vendor's driver does when it is unloaded.
+  */
+-#define ZAP_MEMORY              0x98f95000ull
++#define ZAP_MEMORY              0x97715000ull   /* hanoip: gpu_region@97715000 */
+ #define ZAP_MEMORY_SIZE         0x2000u
+ #define ELF_PT_LOAD             1
+ static uint32_t zap_wanted = 1;         /* boot-arg adreno_zap=0: none (ios-surya's command processor ran without one) */
+diff --git a/drivers/board/sm7150_adsp.c b/drivers/board/sm7150_adsp.c
+index 808567e..2ab7381 100644
+--- a/drivers/board/sm7150_adsp.c
++++ b/drivers/board/sm7150_adsp.c
+@@ -97,8 +97,8 @@ extern void hakios_amp_quiesce(void);            /* hakios.mpss_sm7150.c: the on
+ 
+ #define WIMG_WCOMB              0x6u    /* VM_WIMG_WCOMB: not cacheable | coherent (osfmk/arm/memory_types.h) */
+ #define WIMG_IO                 0x7u    /* VM_WIMG_IO: guarded, coherent, not cacheable */
+-#define ADSP_MEMORY             0x96b00000ull
+-#define ADSP_MEMORY_SIZE        0x2200000u
++#define ADSP_MEMORY             0x95700000ull   /* hanoip: pil_adsp_region@95700000 */
++#define ADSP_MEMORY_SIZE        0x1e00000u
+ #define PAS_ADSP                1
+ #define CHUNK                   0x100000
+ 
+diff --git a/drivers/board/sm7150_mpss.c b/drivers/board/sm7150_mpss.c
+index 253600d..ecaa9cd 100644
+--- a/drivers/board/sm7150_mpss.c
++++ b/drivers/board/sm7150_mpss.c
+@@ -82,7 +82,7 @@ static void ew_if_create(void);
+ 
+ /* sm7150-google-sunfish.dts: mpss_mem */
+ #define MPSS_MEMORY             0x8b000000ull
+-#define MPSS_MEMORY_SIZE        0x9800000u
++#define MPSS_MEMORY_SIZE        0x8400000u      /* hanoip: modem_region@8b000000 */
+ #define PAS_MODEM               4
+ #define WIMG_WCOMB              0x6u    /* VM_WIMG_WCOMB: not cacheable | coherent (osfmk/arm/memory_types.h) */
+ #define WIMG_IO                 0x7u    /* VM_WIMG_IO: guarded, coherent, not cacheable */
+@@ -421,7 +421,7 @@ mpss_assign_rmtfs(void)
+  * boot-arg modem_ipa=1: all of it (a test while it is new, off by default); the modem's own steps are unchanged.
+  */
+ #define PAS_IPA                 15
+-#define IPA_FW_MEMORY           0x98f80000ull
++#define IPA_FW_MEMORY           0x97700000ull   /* hanoip: ipa_fw_region@97700000 */
+ #define IPA_FW_SIZE             0x10000u
+ #define IPA_REG_PA              0x01e40000u
+ #define IPA_SHARED_PA           0x01e47000u
+@@ -3120,8 +3120,8 @@ sweet_servreg_loc_handle(struct sweet_glink_channel *ch, const struct qrtr_hdr_v
+  */
+ #define WLFW_SERVICE            69
+ #define WLFW_CLIENT_PORT        100
+-#define WLFW_MSA_ADDR           0x98d00000ull
+-#define WLFW_MSA_SIZE           0x200000u
++#define WLFW_MSA_ADDR           0x97500000ull   /* hanoip: wlan_msa_region@97500000 */
++#define WLFW_MSA_SIZE           0x180000u
+ #define WLFW_CLIENT_ID          0x4b4e454cu
+ #define WLFW_BDF_PATH           "/hakios/fw/wlan/bdwlan-sunfish.bin"
+ #define WLFW_BDF_MAX            32768u
+diff --git a/drivers/board/sm7150_venus.c b/drivers/board/sm7150_venus.c
+index bd11dbc..f46b340 100644
+--- a/drivers/board/sm7150_venus.c
++++ b/drivers/board/sm7150_venus.c
+@@ -161,7 +161,7 @@ extern void hakios_sm7150_smmu_space_fault(const struct hakios_smmu_space *sp, u
+ 
+ /* the firmware: TrustZone's PAS 9, into the carveout the tree reserves (pil_video_region) */
+ #define PAS_VENUS               9
+-#define FW_MEMORY               0x94800000ull
++#define FW_MEMORY               0x93400000ull   /* hanoip: pil_video_region@93400000 */
+ #define FW_SIZE                 0x00500000ull
+ #define MDT_RELOC               (1u << 27)
+ #define MDT_TYPE_HASH           (2u << 24)

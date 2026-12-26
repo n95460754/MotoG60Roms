@@ -13,7 +13,7 @@ The drivers come from the Pixel 4a port of HakiOS, `lopro104/hakios_kernel_googl
 | CPU frequency | `cpufreq-epss`, "osm" layout | In `soc.dtsi` |
 | GPU | `gpu-a618` | Same GPU. **Memory address differs**, see below |
 | Battery | `battery-pm6150` | Same chip. Its charge curves are the Pixel's cell: the percentage will be off |
-| Bluetooth | `bluetooth-wcn-uart` | Same serial engine (0x88c000), clocks and pins (38-41). Supplies still to compare |
+| Bluetooth | `bluetooth-wcn-uart` | Same serial engine (0x88c000), interrupt (604), clocks and pins (38-41). Supplies still to compare |
 | Wi-Fi | `wifi-wcn3990` | Same radio. **Memory addresses differ**. The board data file has to be this phone's |
 | Audio DSP | `sm7150_adsp` | **Memory address differs** |
 | Speaker | none | Awinic aw882xx at I2C 0x34, reset GPIO 43, interrupt GPIO 91. The Pixel has a Cirrus chip |
@@ -36,7 +36,10 @@ drivers put firmware there and hand it to TrustZone. From the device tree of Pix
 | Wi-Fi (`WLFW_MSA_ADDR`) | 0x98d00000, 0x200000 | **0x97500000, 0x180000** |
 | Packet engine (`IPA_FW_MEMORY`) | 0x98f80000, 0x10000 | **0x97700000**, 0x10000 |
 | GPU (`ZAP_MEMORY`) | 0x98f95000, 0x2000 | **0x97715000**, 0x2000 |
-| Modem's file area (`RMTFS_ASSIGN_PHYS`) | 0xfde01000 | not found yet: Wi-Fi waits for it |
+| Modem's file area (`RMTFS_ASSIGN_PHYS`) | 0xfde01000 | no fixed address: `qcom,rmtfs_sharedmem` says only 0x200000 bytes, placed at run time. Wi-Fi waits for a solution |
+
+`patches/kernel/0002-hanoip-memory.patch` puts hanoip's values in, all but the last row. With it the build is for hanoip only,
+not for a Pixel 4a.
 
 ## The touch driver
 
@@ -51,5 +54,9 @@ Result, 26 December 2026: all 16 checks ok, two of them with a real `FW_ILITEK_T
 four block checksums match and it is made for a 1080 x 2460 panel. The model of the chip was written from the same source as
 the driver, so a misreading of that source would not show.
 
-Left: register it in the kernel tree (feature bit, `drivers.c`, Kconfig, build list, `tools/boards.py`, where `io-supply`
-must become optional), compile, then stage by stage on the phone.
+To put it into the Pixel 4a kernel tree at `0e73d73`: copy `drivers/touch/ili7807s.c` and `ili7807s_protocol.h` to
+`drivers/board/`, `device/hanoip` to `arch/arm64/boot/dts/hanoip`, and apply `patches/kernel/0001` and `0002`.
+`tools/boards.py check` and `tools/kconfig.py check` pass on that tree with the first patch, also with `touch-ili7807s` listed.
+
+Left: compile it. Neither the driver nor the patches have been through a compiler with the kernel's headers. Then stage by
+stage on the phone.

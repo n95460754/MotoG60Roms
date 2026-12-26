@@ -1,0 +1,159 @@
+diff --git a/drivers/board/Kconfig b/drivers/board/Kconfig
+index 78325e6..27c8f80 100644
+--- a/drivers/board/Kconfig
++++ b/drivers/board/Kconfig
+@@ -200,6 +200,15 @@ config BATTERY_PM6150
+ 	  arbiter, an estimated percentage from them, handed to Darwin's power source (board/pm6150_battery.c, the board's
+ 	  "battery-pm6150", boot-arg pm6150_battery=1). Only reads.
+ 
++config TOUCH_ILI7807S
++	bool "The Ilitek ILI7807S touch screen of the Moto G60, on SPI"
++	default y
++	select QCOM_TLMM
++	select QCOM_GENI
++	help
++	  An Ilitek ILI7807S on a serial engine as SPI (board/ili7807s.c, the board's "touch-ili7807s"). Its firmware is the
++	  phone's own file, fw/FW_ILITEK_TDDI_TM.bin of the RAM disk, sent to it at every start.
++
+ config TOUCH_FTM5
+ 	bool "The ST FTM5 touch screen of the Pixel 4a, on I2C"
+ 	default y
+diff --git a/drivers/board/board.h b/drivers/board/board.h
+index ee26e0c..536df69 100644
+--- a/drivers/board/board.h
++++ b/drivers/board/board.h
+@@ -73,6 +73,7 @@ enum {
+ 	HAKIOS_HAS_HAPTIC_DRV2624  = 1u << 27,  /* a TI DRV2624 vibration motor driver, as the Pixel 4a has it (board/haptic_drv2624.c) */
+ 	HAKIOS_HAS_BLUETOOTH_WCN6750 = 1u << 28, /* a WCN6750's Bluetooth on serial engine 7 of the first QUP, BT_EN on pin 85,
+ 	                                         * as redwood has it (board/bt_wcn6750.c, board/bt_host.c) */
++	HAKIOS_HAS_TOUCH_ILI7807S  = 1u << 30,  /* an Ilitek ILI7807S on SPI, wired as touch { } says (board/ili7807s.c) */
+ 	HAKIOS_HAS_CAMERA_SM7150   = 1u << 29,  /* an SM7150's camera blocks with the Pixel 4a's sensors (IMX363, IMX355) and
+ 	                                         * camera PMIC (SLG51000), as the Pixel 4a has them (board/camera_sm7150.c) */
+ 	HAKIOS_HAS_CPUFREQ_SCMI = 1u << 16,     /* CPU performance queries via SCMI */
+diff --git a/drivers/board/drivers.c b/drivers/board/drivers.c
+index 3720a14..263d07e 100644
+--- a/drivers/board/drivers.c
++++ b/drivers/board/drivers.c
+@@ -26,6 +26,7 @@
+ #include "log.h"
+ 
+ extern void hakios_bt_uart_init(void);
++extern void hakios_ili7807s_init(void);            /* bsd/dev/board/ili7807s.c */
+ extern void hakios_ftm5_init(void);                /* bsd/dev/board/ftm5.c */
+ extern void hakios_pm6150_battery_init(void);     /* bsd/dev/board/pm6150_battery.c */
+ extern void hakios_bt_wcn6750_init(void);
+@@ -54,6 +55,12 @@ touch_controller_init(void)
+ 		} else {
+ 			hakios_say("touch: this board's FocalTech FT5x06-family touch screen has no driver in this kernel (CONFIG_TOUCH_FT5X06)\n");
+ 		}
++	} else if (hakios_board_has(HAKIOS_HAS_TOUCH_ILI7807S)) {
++		if (CONFIG_TOUCH_ILI7807S) {
++			hakios_ili7807s_init();
++		} else {
++			hakios_say("touch: this board's Ilitek ILI7807S touch screen has no driver in this kernel (CONFIG_TOUCH_ILI7807S)\n");
++		}
+ 	} else if (hakios_board_has(HAKIOS_HAS_TOUCH_FTM5)) {
+ 		if (CONFIG_TOUCH_FTM5) {
+ 			hakios_ftm5_init();
+diff --git a/kernel/patches/0001-build.patch b/kernel/patches/0001-build.patch
+index 92c844d..b1d2c68 100644
+--- a/kernel/patches/0001-build.patch
++++ b/kernel/patches/0001-build.patch
+@@ -99,7 +99,7 @@ diff --git a/bsd/conf/Makefile.template b/bsd/conf/Makefile.template
+ diff --git a/bsd/conf/files b/bsd/conf/files
+ --- a/bsd/conf/files
+ +++ b/bsd/conf/files
+-@@ -108,6 +108,80 @@ bsd/dev/munge.c 			optional config_requires_u32_munging
++@@ -108,6 +108,81 @@ bsd/dev/munge.c 			optional config_requires_u32_munging
+  bsd/dev/unix_startup.c			standard
+  
+  bsd/dev/monotonic.c         optional config_cpu_counters
+@@ -118,6 +118,7 @@ diff --git a/bsd/conf/files b/bsd/conf/files
+ +bsd/dev/board/fts.c	standard
+ +bsd/dev/board/ft5x06.c	standard
+ +bsd/dev/board/ftm5.c	standard
+++bsd/dev/board/ili7807s.c	standard
+ +bsd/dev/board/sm7150_rpmh.c	standard
+ +bsd/dev/board/sleep_stats.c	standard
+ +bsd/dev/board/sm7150_wlan_util.c	standard
+diff --git a/tools/boards.py b/tools/boards.py
+index 9c2aebd..41778e3 100755
+--- a/tools/boards.py
++++ b/tools/boards.py
+@@ -140,7 +140,7 @@ BOARD_SCHEMA = {
+             'full_scale': (int, True), 'mount': ([str], True)},
+     'touch': {'serial_engine': (int, True), 'clocks': ([int], True), 'vote_register': (int, True), 'votes': ([int], True),
+               'bus_pins': ([int], True),
+-              'interrupt': (int, True), 'reset': (int, True), 'io_supply': (str, True), 'analog_supply': (str, False),
++              'interrupt': (int, True), 'reset': (int, True), 'io_supply': (str, False), 'analog_supply': (str, False),
+               'analog_enable': (int, False), 'vendor_pins': ([int], False), 'coordinates': ([int], False)},
+     # a touch controller on two of the SoC's pins as I2C (board/ft5x06.c): nothing of a serial engine's
+     'touch_i2c': {'sda': (int, True), 'scl': (int, True), 'interrupt': (int, True), 'reset': (int, True),
+@@ -192,7 +192,7 @@ FEATURE_NEEDS = {'bluetooth-wcn-uart': ('pins', 'clocks', 'rpmh', 'spmi'), 'virt
+                  # the part drivers that drive the SoC's pins, switch a bus's clocks on in the GCC, ask RPMh
+                  # for a part's supply, and give a device its addresses in the SMMU
+                  'touch-goodix': ('pins', 'clocks', 'rpmh'), 'touch-ft3658u': ('pins', 'clocks', 'rpmh'),
+-                 'touch-ft5x06': ('pins',), 'touch-ftm5': ('spmi',), 'battery-pm6150': ('spmi',), 'wifi-wcn3990': ('spmi',), 'gpu-a618': (),      # (and rpmh, if its touch_i2c names a supply: feature_needs())
++                 'touch-ft5x06': ('pins',), 'touch-ftm5': ('spmi',), 'touch-ili7807s': ('pins', 'clocks'), 'battery-pm6150': ('spmi',), 'wifi-wcn3990': ('spmi',), 'gpu-a618': (),      # (and rpmh, if its touch_i2c names a supply: feature_needs())
+                  'speaker-aw88261': ('pins', 'clocks', 'rpmh', 'smmu'), 'haptic-aw86927': ('pins',), 'haptic-drv2624': ('pins',),
+                  'imu-lsm6dso': ('pins',), 'imu-bmi160': ('pins',),
+                  'adsp': ('rpmh', 'ipc'), 'wifi-wcn6750': ('rpmh', 'pins', 'spmi', 'ipc', 'smmu'), 'mic-wcd938x': ('pins', 'lpass'),
+@@ -216,6 +216,7 @@ FEATURE_BOOTARGS = {
+     'touch-goodix': 'touchscreen=1',
+     'touch-ft3658u': 'touchscreen=1',
+     'touch-ft5x06': 'touchscreen=-1 looks; touchscreen=1',
++    'touch-ili7807s': 'touchscreen=-1 looks; touchscreen=1',
+     'touch-ftm5': 'touchscreen=1 (touch_delay=N: seconds first)',
+     'battery-pm6150': 'pm6150_battery=1',
+     'wifi-wcn3990': 'mpss=1 (wlanprobe=8: the Wi-Fi after the modem)',
+@@ -239,12 +240,12 @@ PART_DRIVERS = ('bluetooth', 'touch', 'speaker', 'haptic', 'imu', 'torch', 'came
+ # ... and of the board's own file
+ FEATURE_NEEDS_OF_BOARD = {'bluetooth-wcn-uart': 'bluetooth', 'gpu-a660': 'gpu', 'adsp': 'adsp', 'buttons-pmic': 'buttons', 'torch-pm8350c': 'torch', 'torch-pm6150l': 'torch',
+                           'haptic-aw86927': 'haptic', 'haptic-drv2624': 'haptic', 'speaker-aw88261': 'speaker', 'mic-wcd938x': 'mic', 'touch-goodix': 'touch',
+-                          'touch-ft3658u': 'touch', 'touch-ft5x06': 'touch_i2c', 'camera-sm7325': 'camera', 'imu-lsm6dso': 'imu',
++                          'touch-ft3658u': 'touch', 'touch-ili7807s': 'touch', 'touch-ft5x06': 'touch_i2c', 'camera-sm7325': 'camera', 'imu-lsm6dso': 'imu',
+                           'imu-bmi160': 'imu', 'bluetooth-wcn6750': 'bt_wcn6750'}
+ # ... and what a controller's driver uses of [touch] beyond what every one needs
+-TOUCH_NEEDS = {'touch-goodix': ('analog_enable', 'vendor_pins', 'coordinates'), 'touch-ft3658u': ('analog_supply',)}
++TOUCH_NEEDS = {'touch-goodix': ('io_supply', 'analog_enable', 'vendor_pins', 'coordinates'), 'touch-ft3658u': ('io_supply', 'analog_supply')}
+ # the touch controllers' drivers, each a feature: a board has one controller (board/drivers.c starts one)
+-TOUCH_CHIPS = ('touch-goodix', 'touch-ft3658u', 'touch-ft5x06', 'touch-ftm5')
++TOUCH_CHIPS = ('touch-goodix', 'touch-ft3658u', 'touch-ft5x06', 'touch-ftm5', 'touch-ili7807s')
+ # what a chip of the FT5x06 family can say (board/ft5x06_report.h): so many fingers, coordinates of 12 bits; and the
+ # analog supply its data sheets allow, 2.6 to 3.6 V
+ FT5X06_CONTACTS, FT5X06_COORDINATE_MAX, FT5X06_ANALOG_MV = 10, 0xfff, (2600, 3600)
+@@ -1151,7 +1152,7 @@ def table_text(socs, boards):
+         if touch:
+             pins, clocks = touch['bus_pins'], touch['clocks']
+             straps = touch.get('vendor_pins', [-1, -1])
+-            supplies = f'.io_supply = {c_string(touch["io_supply"])}' + (
++            supplies = (f'.io_supply = {c_string(touch["io_supply"])}' if 'io_supply' in touch else '.io_supply = 0') + (
+                 f', .analog_supply = {c_string(touch["analog_supply"])}' if 'analog_supply' in touch else '')
+             out += [
+                 '\t\t.touch = {',
+diff --git a/workbench/drivers_kconfig_test.c b/workbench/drivers_kconfig_test.c
+index ffa0a7a..ae2b82a 100644
+--- a/workbench/drivers_kconfig_test.c
++++ b/workbench/drivers_kconfig_test.c
+@@ -14,7 +14,7 @@ extern char log_text[];
+ 
+ static char started[1024];
+ #define STARTS(name) void name(void); void name(void) { strcat(started, #name " "); }
+-STARTS(hakios_bt_uart_init) STARTS(hakios_ftm5_init) STARTS(hakios_pm6150_battery_init) STARTS(hakios_cpuidle_start)
++STARTS(hakios_bt_uart_init) STARTS(hakios_ftm5_init) STARTS(hakios_ili7807s_init) STARTS(hakios_pm6150_battery_init) STARTS(hakios_cpuidle_start)
+ STARTS(hakios_bt_wcn6750_init) STARTS(hakios_hid_init)
+ STARTS(hakios_scmi_perf_init)
+ STARTS(hakios_input_init) STARTS(hakios_cpufreq_init) STARTS(hakios_virtio_input_init) STARTS(hakios_fts_init)
+diff --git a/workbench/drivers_list_test.c b/workbench/drivers_list_test.c
+index bd3b2cb..aa8ee73 100644
+--- a/workbench/drivers_list_test.c
++++ b/workbench/drivers_list_test.c
+@@ -14,7 +14,7 @@ extern char log_text[];
+ 
+ static char started[1024];
+ #define STARTS(name) void name(void); void name(void) { strcat(started, #name " "); }
+-STARTS(hakios_bt_uart_init) STARTS(hakios_ftm5_init) STARTS(hakios_pm6150_battery_init) STARTS(hakios_cpuidle_start)
++STARTS(hakios_bt_uart_init) STARTS(hakios_ftm5_init) STARTS(hakios_ili7807s_init) STARTS(hakios_pm6150_battery_init) STARTS(hakios_cpuidle_start)
+ STARTS(hakios_bt_wcn6750_init) STARTS(hakios_hid_init)
+ STARTS(hakios_scmi_perf_init)
+ STARTS(hakios_input_init) STARTS(hakios_cpufreq_init) STARTS(hakios_virtio_input_init) STARTS(hakios_fts_init)
