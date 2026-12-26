@@ -37,7 +37,7 @@
 	};
 
 	// First runs: every optional driver off. PPI 3 = interrupt 19 is the virtual timer (arm,armv8-timer).
-	// CONFIRM: `fastboot getvar product` answers "hanoip".
+	// `fastboot getvar product` answers "hanoip": reported from the phone, 26 December 2026.
 	boot {
 		fastboot-product = "hanoip";
 		cpus = <8>;

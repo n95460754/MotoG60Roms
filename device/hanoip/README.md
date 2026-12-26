@@ -5,5 +5,5 @@
 - Every value and its source: `docs/HARDWARE.md`. Tests and their order: `docs/TESTING.md`.
 - UEFI: U-Boot, `uefi/u-boot/`, not Mu-Silicium. `boards.py doctor` therefore lists the `uefi { }` section and Silicium's files as
   missing; they are not used.
-- To confirm on the phone: framebuffer address, stride and format; the answer of `fastboot getvar product`.
+- To confirm on the phone: framebuffer address, stride and format.
 - Missing drivers: Ilitek touch (SPI), PM6150L WLED backlight, Awinic aw882xx speaker.
