@@ -1,0 +1,190 @@
+package org.hakios.boothelper;
+
+import static org.junit.Assert.*;
+
+import android.app.AlertDialog;
+import android.content.DialogInterface;
+import android.graphics.Bitmap;
+import android.graphics.Canvas;
+import android.os.BatteryManager;
+import android.os.Looper;
+import android.view.View;
+import android.view.ViewGroup;
+import android.widget.Button;
+import android.widget.TextView;
+import java.io.FileOutputStream;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.Paths;
+import java.util.ArrayList;
+import java.util.List;
+import org.junit.Before;
+import org.junit.Test;
+import org.junit.runner.RunWith;
+import org.robolectric.Robolectric;
+import org.robolectric.RobolectricTestRunner;
+import org.robolectric.RuntimeEnvironment;
+import org.robolectric.Shadows;
+import org.robolectric.annotation.Config;
+import org.robolectric.annotation.GraphicsMode;
+import org.robolectric.shadows.ShadowAlertDialog;
+
+/** The whole app in Robolectric, with a stand-in for su that writes down what it was asked and restarts nothing. */
+@RunWith(RobolectricTestRunner.class)
+@Config(sdk = 34, qualifiers = "w411dp-h936dp-xhdpi")
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+public class AppTest {
+    static final Path FAKE = Paths.get(System.getenv("FAKE"));
+    MainActivity app;
+
+    @Before
+    public void fresh() throws Exception {
+        Files.deleteIfExists(FAKE.resolve("log"));
+        phone("hanoip", "unlocked", "0");
+        battery(80);
+        app = Robolectric.setupActivity(MainActivity.class);
+    }
+
+    static void phone(String device, String state, String uid) throws Exception {
+        Files.writeString(FAKE.resolve("device"), device);
+        Files.writeString(FAKE.resolve("uid"), uid);
+        Files.writeString(FAKE.resolve("cmdline"), "a=1 androidboot.serialno=SECRET"
+                + (state == null ? "" : " androidboot.vbmeta.device_state=" + state) + " b=2\n");
+    }
+
+    static void battery(int percent) {
+        Shadows.shadowOf(RuntimeEnvironment.getApplication().getSystemService(BatteryManager.class))
+                .setIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY, percent);
+    }
+
+    static <T extends View> void all(View v, Class<T> kind, List<T> into) {
+        if (v.getClass() == kind) {
+            into.add(kind.cast(v));
+        }
+        if (v instanceof ViewGroup) {
+            for (int i = 0; i < ((ViewGroup) v).getChildCount(); i++) {
+                all(((ViewGroup) v).getChildAt(i), kind, into);
+            }
+        }
+    }
+
+    <T extends View> T nth(Class<T> kind, int n) {
+        List<T> found = new ArrayList<>();
+        all(app.findViewById(android.R.id.content), kind, found);
+        return found.get(n);
+    }
+
+    Button button(int n) {
+        return nth(Button.class, n);
+    }
+
+    String said() {
+        return nth(TextView.class, 1).getText().toString();
+    }
+
+    static void idle() {
+        Shadows.shadowOf(Looper.getMainLooper()).idle();
+    }
+
+    void settle() throws Exception {
+        for (int i = 0; i < 200 && !button(0).isEnabled(); i++) {
+            Thread.sleep(25);
+            idle();
+        }
+        assertTrue("it came back", button(0).isEnabled());
+    }
+
+    void check() throws Exception {
+        button(0).performClick();
+        settle();
+    }
+
+    void answer(int which) throws Exception {
+        ShadowAlertDialog.getLatestAlertDialog().getButton(which).performClick();
+        idle();
+        settle();
+    }
+
+    /** What su was asked, without the looking. */
+    static List<String> done() throws Exception {
+        List<String> log = Files.exists(FAKE.resolve("log")) ? Files.readAllLines(FAKE.resolve("log")) : new ArrayList<>();
+        log.removeIf(l -> l.equals("LOOK"));
+        return log;
+    }
+
+    void picture(String name) throws Exception {
+        View v = app.getWindow().getDecorView();
+        Bitmap b = Bitmap.createBitmap(v.getWidth(), v.getHeight(), Bitmap.Config.ARGB_8888);
+        v.draw(new Canvas(b));
+        try (FileOutputStream o = new FileOutputStream(FAKE.resolve(name).toFile())) {
+            b.compress(Bitmap.CompressFormat.PNG, 100, o);
+        }
+    }
+
+    @Test
+    public void nothingHappensByItself() {
+        assertFalse(button(1).isEnabled());
+        assertFalse("su is not asked at the start", Files.exists(FAKE.resolve("log")));
+    }
+
+    @Test
+    public void goodPhoneRestartsOnlyAfterYes() throws Exception {
+        check();
+        picture("good.png");
+        assertTrue(said(), button(1).isEnabled() && said().contains("отключен") && !said().contains("SECRET"));
+        button(1).performClick();
+        assertEquals("not before yes", List.of(), done());
+        answer(DialogInterface.BUTTON_NEGATIVE);
+        assertEquals("no means no", List.of(), done());
+        button(1).performClick();
+        answer(DialogInterface.BUTTON_POSITIVE);
+        assertEquals(List.of("REBOOT"), done());
+    }
+
+    void refused(String why) throws Exception {
+        check();
+        assertFalse(said(), button(1).isEnabled());
+        assertTrue(said(), said().contains(why));
+        assertEquals(List.of(), done());
+    }
+
+    @Test
+    public void otherPhone() throws Exception {
+        phone("sunfish", "unlocked", "0");
+        refused("трябва hanoip");
+    }
+
+    @Test
+    public void locked() throws Exception {
+        phone("hanoip", "locked", "0");
+        refused("заключен");
+    }
+
+    @Test
+    public void noRoot() throws Exception {
+        phone("hanoip", "unlocked", "2000");
+        refused("Root: няма");
+    }
+
+    @Test
+    public void lowBattery() throws Exception {
+        battery(50);
+        refused("трябва над 50%");
+    }
+
+    @Test
+    public void stateNotSeen() throws Exception {
+        phone("hanoip", null, "0");
+        check();
+        assertTrue(said(), said().contains("? Bootloader") && button(1).isEnabled());
+    }
+
+    @Test
+    public void batteryFellBeforeYes() throws Exception {
+        check();
+        button(1).performClick();
+        battery(20);
+        answer(DialogInterface.BUTTON_POSITIVE);
+        assertEquals("checked again before the restart", List.of(), done());
+    }
+}
