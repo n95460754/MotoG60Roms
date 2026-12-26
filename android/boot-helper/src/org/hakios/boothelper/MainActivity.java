@@ -41,9 +41,11 @@ public final class MainActivity extends Activity {
         check.setEnabled(false);
         reboot.setEnabled(false);
         state.setText(R.string.checking);
-        int battery = getSystemService(BatteryManager.class).getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY);
+        BatteryManager power = getSystemService(BatteryManager.class);
+        int battery = power.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY);
+        boolean charging = power.isCharging();
         new Thread(() -> {
-            Check c = Check.of(Root.run(Check.SCRIPT), battery);
+            Check c = Check.of(Root.run(Check.SCRIPT), battery, charging);
             Root.Result r = go && c.ready ? Root.run(Check.REBOOT) : null;
             runOnUiThread(() -> {
                 String said = String.join("\n", c.lines) + "\n\n" + getString(c.ready ? R.string.ready : R.string.stop);

@@ -42,6 +42,7 @@ public class AppTest {
         Files.deleteIfExists(FAKE.resolve("log"));
         phone("hanoip", "unlocked", "0");
         battery(80);
+        charging(false);
         app = Robolectric.setupActivity(MainActivity.class);
     }
 
@@ -55,6 +56,10 @@ public class AppTest {
     static void battery(int percent) {
         Shadows.shadowOf(RuntimeEnvironment.getApplication().getSystemService(BatteryManager.class))
                 .setIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY, percent);
+    }
+
+    static void charging(boolean yes) {
+        Shadows.shadowOf(RuntimeEnvironment.getApplication().getSystemService(BatteryManager.class)).setIsCharging(yes);
     }
 
     static <T extends View> void all(View v, Class<T> kind, List<T> into) {
@@ -170,6 +175,36 @@ public class AppTest {
     public void lowBattery() throws Exception {
         battery(50);
         refused("трябва над 50%");
+    }
+
+    @Test
+    public void lowBatteryButCharging() throws Exception {
+        battery(20);
+        charging(true);
+        check();
+        picture("charging.png");
+        assertTrue(said(), button(1).isEnabled() && said().contains("20%, зарежда се"));
+        button(1).performClick();
+        answer(DialogInterface.BUTTON_POSITIVE);
+        assertEquals(List.of("REBOOT"), done());
+    }
+
+    @Test
+    public void chargerPulledBeforeYes() throws Exception {
+        battery(20);
+        charging(true);
+        check();
+        button(1).performClick();
+        charging(false);
+        answer(DialogInterface.BUTTON_POSITIVE);
+        assertEquals(List.of(), done());
+    }
+
+    @Test
+    public void chargingDoesNotExcuseTheRest() throws Exception {
+        charging(true);
+        phone("sunfish", "unlocked", "0");
+        refused("трябва hanoip");
     }
 
     @Test

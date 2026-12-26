@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- No permissions: the one thing it does to the phone goes through su, which asks the owner. -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android" package="org.hakios.boothelper"
-    android:versionCode="1" android:versionName="1.0">
+    android:versionCode="2" android:versionName="1.1">
     <uses-sdk android:minSdkVersion="29" android:targetSdkVersion="34" />
     <application android:label="@string/app" android:icon="@drawable/icon" android:allowBackup="false"
         android:theme="@android:style/Theme.DeviceDefault.DayNight">

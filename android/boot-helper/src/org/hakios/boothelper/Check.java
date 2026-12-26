@@ -15,7 +15,7 @@ final class Check {
     final List<String> lines = new ArrayList<>();
     boolean ready = true;
 
-    static Check of(Root.Result root, int battery) {
+    static Check of(Root.Result root, int battery, boolean charging) {
         Check c = new Check();
         String device = value(root.out, "device"), state = value(root.out, "state");
         boolean uid0 = root.code == 0 && value(root.out, "uid").equals("0");
@@ -32,8 +32,13 @@ final class Check {
                 c.lines.add("? Bootloader: не се вижда. Провери с fastboot getvar unlocked");
             }
         }
-        c.add(battery > BATTERY, "Батерия: " + (battery < 0 ? "неизвестна" : battery + "%")
-                + (battery > BATTERY ? "" : ", трябва над " + BATTERY + "%"));
+        String level = "Батерия: " + (battery < 0 ? "неизвестна" : battery + "%");
+        if (battery <= BATTERY && charging) {
+            // nothing of HakiOS charges the phone: said, not refused
+            c.lines.add("! " + level + ", зарежда се. След рестарта може да спре да се зарежда: дръж теста кратък");
+        } else {
+            c.add(battery > BATTERY, level + (battery > BATTERY ? "" : ", трябва над " + BATTERY + "% или да се зарежда"));
+        }
         return c;
     }
 
