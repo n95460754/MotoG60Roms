@@ -71,7 +71,9 @@ static int (*f_domain_attr)(struct iommu_domain *, enum iommu_attr, void *);
 	X(f_hotplug_enable, "cpu_hotplug_enable") X(f_machine_shutdown, "machine_shutdown") \
 	X(f_stuck, "cpus_are_stuck_in_kernel") X(f_flush, "__flush_dcache_area") \
 	X(f_aspace, "msm_gem_smmu_address_space_get") X(f_fb_iova, "msm_framebuffer_iova") \
-	X(f_domain_attr, "iommu_domain_get_attr")
+	X(f_domain_attr, "iommu_domain_get_attr") X(f_patch, "aarch64_insn_patch_text")
+
+static int (*f_patch)(void *[], u32[], int);
 
 static DEFINE_MUTEX(lock);
 static LIST_HEAD(kept);			/* pages of what is loaded */
@@ -83,6 +85,32 @@ static struct last *last;
 static void *code, *relocate, *tables;
 static u64 *pgd, *pmd, *pte;
 static void __iomem *watchdog;
+
+/*
+ * fs/eventpoll.c of 17.0-20261125 leaves epi->ws as the memory was, for a timerfd that is watched with EPOLLWAKEUP. When the
+ * program ends, a wakeup source that is long gone is unregistered, and the kernel panics: with all of Android ending at
+ * once, sooner or later it does (it did on the phone). So nothing is unregistered while something is loaded: the function
+ * returns at once. What it leaves behind is a little memory. 17.0-20261209 has this corrected; it does no harm there.
+ */
+#define RET	0xd65f03c0
+static u32 guarded;			/* the instruction that was there, 0: not guarded */
+
+static int guard(bool on)
+{
+	void *at = wakeup_source_unregister;
+	u32 now = le32_to_cpu(*(__le32 *)at), to = on ? RET : guarded;
+	int r;
+
+	if (on == !!guarded)
+		return 0;
+	get_online_cpus();
+	r = f_patch(&at, &to, 1);
+	put_online_cpus();
+	if (!r)
+		guarded = on ? now : 0;
+	pr_emerg("wakeup sources %s: %d\n", on ? "kept" : "as before", r);
+	return r;
+}
 
 static bool wanted(u64 lo, u64 hi)
 {
@@ -119,6 +147,7 @@ static void unload(void)
 {
 	struct page *p, *n;
 
+	guard(false);
 	list_for_each_entry_safe(p, n, &kept, lru) {
 		int order = page_private(p);
 
@@ -225,6 +254,9 @@ static int load(const struct hakios_load *want)
 		list_for_each_entry(p, &kept, lru)
 			f_flush(page_address(p), PAGE_SIZE << page_private(p));
 	}
+	r = guard(true);
+	if (r)
+		goto fail;
 	return 0;
 fail:
 	unload();

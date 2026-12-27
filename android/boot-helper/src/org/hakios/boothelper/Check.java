@@ -32,7 +32,7 @@ final class Check {
                 + "echo \"up $(cut -d. -f1 /proc/uptime) s\"; uname -rv; "
                 + "echo '== pstore'; ls /sys/fs/pstore 2>&1; "
                 + "for f in /sys/fs/pstore/dmesg-ramoops-0 /sys/fs/pstore/console-ramoops-0 /sys/fs/pstore/console-ramoops; do "
-                + "[ -s $f ] || continue; echo \"== $f\"; grep -aE 'hakios: |Unable to handle|Internal error|Kernel panic|BUG|[ ]pc : |[ ]lr : ' $f | head -n 40; echo ...; tail -n 12 $f; done 2>&1 "
+                + "[ -s $f ] || continue; echo \"== $f\"; grep -aE 'hakios: |Unable to handle|Internal error|Kernel panic|Comm: |BUG|[ ]pc : |[ ]lr : ' $f | head -n 40; echo ...; tail -n 12 $f; done 2>&1 "
                 + "| grep -avE '" + PRIVATE + "' | cut -c1-200";
     }
 

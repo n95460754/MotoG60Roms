@@ -28,6 +28,11 @@ versions of PixelOS, and **after an update to another it must be built again**:
 | 17.0-20261125 (the test phone) | 4.14.357-Cybertron-v19.5 | `607a1032` | 63663 of 63664 |
 | 17.0-20261209 | 4.14.357-Oryon-17.1 | `f3fc1d5f` | 63592 of 63593 |
 
+The kernel of 17.0-20261125 has a bug in `fs/eventpoll.c`, corrected in 17.0-20261209: a timerfd watched with `EPOLLWAKEUP` may keep a
+stale wakeup source, and the kernel panics when the program ends. All of Android ends before the jump. So while an image is loaded, the
+module lets `wakeup_source_unregister()` return at once, and undoes that on unload. `test/jump_test.sh` triggers the bug: with
+`STALE=1`, before the module is there, a twin of that kernel panics at the same instruction as the phone; with the module it goes on.
+
 Settings `vendor/hanoip_defconfig`, clang r596125. These kernels take modules without a signature and without version checks of single
 functions. `/proc/config.gz` of these ROMs is not their real configuration.
 
@@ -36,13 +41,13 @@ functions. `/proc/config.gz` of these ROMs is not their real configuration.
 | Check | Result |
 | --- | --- |
 | `test/jump_test.sh` with `ROM=1`: the ROM's own kernel, unchanged, takes the module and jumps to U-Boot and the loader | 2 of 2, both versions |
-| `test/jump_test.sh` with `MODULE`: a twin of the second without kexec, all the way to HakiOS's first program | 11 of 11 |
+| `test/jump_test.sh` with `MODULE`: a twin of the second without kexec, all the way to HakiOS's first program | 12 of 12 |
 | The module on another kernel | refused |
-| `test/jump_test.sh`, the kernel with kexec | 11 of 11 |
+| `test/jump_test.sh`, the kernel with kexec | 12 of 12 |
 | `test/plan_test.sh`: where it all goes, with the phone's device tree | 10 of 10 |
 | `test/freeze_test.sh`: the page tables for the screen, in a model, module and patch | 21 of 21 each |
 | The part of `module/jump.S` that exchanges the screen's memory | **read only, not run** |
-| On a phone | root, model and battery pass the app's check; the picture was accepted; then the module crashed the old kernel before the jump (`iommu_get_domain_for_dev(NULL)`: the display's `get_dev()` is NULL on this kernel) and PixelOS came back. Corrected, **not tried again** |
+| On a phone | root, model and battery pass the app's check; the picture was accepted; then the module crashed the old kernel before the jump (`iommu_get_domain_for_dev(NULL)`: the display's `get_dev()` is NULL on this kernel) and PixelOS came back. Corrected. The second try never came that far: the ROM's kernel panicked while Android was ending (below). Guarded against now, **not tried again** |
 
 With `ROM=1` the way ends at the loader because QEMU then has nobody to answer the loader's HVC calls. The twins have a serial port
 more, and `hvc` for `smc` in `scm.c`, since QEMU has no secure world.

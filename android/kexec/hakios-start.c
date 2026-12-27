@@ -663,6 +663,8 @@ int main(int argc, char **argv)
 		if (fork())
 			return 0;
 		setsid();
+		printf("Android ends\n");
+		sync();		/* or the log is lost with it */
 		run("/system/bin/stop");
 		run("/system/bin/setprop ctl.stop " HWC);
 		/* or it goes on writing what it receives into memory that is no longer Android's */
@@ -675,6 +677,7 @@ int main(int argc, char **argv)
 			run("/system/bin/start");
 			return 1;
 		}
+		printf("the picture is on the screen\n");
 		put("/sys/class/backlight/panel0-backlight/brightness", "1024");
 	}
 	sync();
