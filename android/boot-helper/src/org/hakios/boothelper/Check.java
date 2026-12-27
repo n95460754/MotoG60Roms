@@ -23,13 +23,17 @@ final class Check {
     }
 
     /**
-     * What is left of the last start: the tool's own words, why the phone says it restarted, and the end of the old kernel's log
-     * that the memory kept (pstore). Only reads. Lines that may name the phone or its networks are left out.
+     * What is left of the last start: the tool's own words, why the phone says it restarted, the end of the old kernel's log
+     * and what came after it, as the memory kept them (pstore). Only reads. Lines that may name the phone or its networks are left out.
      */
     static String report(String dir) {
         return "echo '== start.log'; tail -n 20 '" + dir + "/start.log' 2>&1; "
                 + "echo '== restart'; for p in ro.boot.bootreason sys.boot.reason sys.boot.reason.last; do echo $p=$(getprop $p); done; "
                 + "echo \"up $(cut -d. -f1 /proc/uptime) s\"; uname -rv; "
+                // what jump.S, U-Boot and the loader wrote behind the old kernel's log; without the colours of the screen
+                + "echo '== after the jump'; for f in /sys/fs/pstore/console-ramoops-0 /sys/fs/pstore/console-ramoops; do "
+                + "[ -s $f ] || continue; tr -d '\\033\\r' < $f | sed 's/\\[[?]*[0-9][0-9;]*[A-Za-z]//g' | sed -n '/hakios: over: /,$p' | tail -n 70; done 2>&1 "
+                + "| grep -avE '" + PRIVATE + "' | cut -c1-200; "
                 + "echo '== pstore'; ls /sys/fs/pstore 2>&1; "
                 + "for f in /sys/fs/pstore/dmesg-ramoops-0 /sys/fs/pstore/console-ramoops-0 /sys/fs/pstore/console-ramoops; do "
                 + "[ -s $f ] || continue; echo \"== $f\"; grep -aE 'hakios: |Unable to handle|Internal error|Kernel panic|Comm: |Error taking|BUG|[ ]pc : |[ ]lr : ' $f | head -n 40; echo ...; tail -n 12 $f; done 2>&1 "

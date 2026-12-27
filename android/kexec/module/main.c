@@ -50,6 +50,7 @@ struct last {
 	u64 tables, tables_to, tables_end;
 	u64 bank, ttbr0;
 	u64 picture, picture_end;
+	u64 log;
 };
 
 extern const u8 hakios_last[], hakios_last_end[], arm64_relocate_new_kernel[];
@@ -87,6 +88,7 @@ static struct last *last;
 static void *code, *relocate, *tables;
 static u64 *pgd, *pmd, *pte;
 static void __iomem *watchdog;
+static u64 console_log;		/* where Android keeps its log over a restart, 0: not found */
 
 /*
  * fs/eventpoll.c of 17.0-20261125 leaves epi->ws as the memory was, for a timerfd that is watched with EPOLLWAKEUP. When the
@@ -112,6 +114,32 @@ static int guard(bool on)
 		guarded = on ? now : 0;
 	pr_emerg("wakeup sources %s: %d\n", on ? "kept" : "as before", r);
 	return r;
+}
+
+/* The console's part of the ramoops memory, as fs/pstore/ram.c divides it: jump.S and U-Boot go on writing there. */
+static void find_log(void)
+{
+	struct device_node *np = of_find_compatible_node(NULL, NULL, "ramoops");
+	u32 console = 0, ftrace = 0, pmsg = 0, sig, begin, size;
+	struct resource r;
+	u32 __iomem *at;
+
+	if (!np || of_address_to_resource(np, 0, &r) || of_property_read_u32(np, "console-size", &console))
+		return;
+	of_property_read_u32(np, "ftrace-size", &ftrace);
+	of_property_read_u32(np, "pmsg-size", &pmsg);
+	if (console != 0x40000 || resource_size(&r) < (u64)console + ftrace + pmsg)
+		return;
+	r.start += resource_size(&r) - console - ftrace - pmsg;
+	at = ioremap_wc(r.start, 12);
+	if (!at)
+		return;
+	sig = readl(at);
+	begin = readl(at + 1);
+	size = readl(at + 2);
+	iounmap(at);
+	if (sig == 0x43474244 && begin < console - 12 && size <= console - 12)
+		console_log = r.start;
 }
 
 static bool wanted(u64 lo, u64 hi)
@@ -395,6 +423,7 @@ static int jump(bool screen)
 			return r;
 	}
 	last->head = list_head;
+	last->log = console_log;
 	last->start = plan.start;
 	last->relocate = virt_to_phys(relocate);
 	memcpy(code, hakios_last, n);
@@ -424,7 +453,7 @@ static int jump(bool screen)
 			panic("hakios: the other processors do not stop");
 		msleep(50);
 	}
-	pr_emerg("one processor left, watchdog %s\n", watchdog ? "off" : "not found");
+	pr_emerg("one processor left, watchdog %s, log at %#llx\n", watchdog ? "off" : "not found", console_log);
 	local_irq_disable();
 	if (watchdog) {
 		writel(0, watchdog + 8);
@@ -489,6 +518,7 @@ static int __init start(void)
 		splash.lo = r.start;
 		splash.hi = r.end + 1;
 	}
+	find_log();
 	np = of_find_compatible_node(NULL, NULL, "qcom,msm-watchdog");
 	if (np) {
 		watchdog = of_iomap(np, 0);

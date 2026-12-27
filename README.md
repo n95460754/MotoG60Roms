@@ -14,7 +14,7 @@ Apple's open source XNU kernel and [HakiOS](https://github.com/oosexgang/hakios-
 | 2. Build U-Boot, the loader and the kernel | ✅ done |
 | 3. Start them one from the other in an emulator | ✅ done ([log](docs/logs/qemu-chain-2026-12-26.log), from the build before the newest drivers) |
 | 4. Write this phone's drivers and build them into the kernel | ✅ done, except pictures from the camera and drawing with the GPU |
-| 5. **Start U-Boot on a real phone** (`stage0.img`) | ⏳ next |
+| 5. **Start U-Boot on a real phone** | ⏳ the app has left Android on a phone (27 December); whether U-Boot ran is not known yet |
 | 6. Start the kernel on a real phone | waiting for 5 |
 | 7. Switch the drivers on, one at a time | waiting for 6 |
 

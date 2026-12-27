@@ -13,3 +13,8 @@ CONFIG_BOOTCOMMAND="setenv fdt_addr; hakios load; hakios info; hakios boot"
 # CONFIG_EFI_CAPSULE_ON_DISK is not set
 # CONFIG_EFI_RUNTIME_UPDATE_CAPSULE is not set
 # CONFIG_EFI_CAPSULE_FIRMWARE_RAW is not set
+
+# what U-Boot prints, also for the next Android: the console part of the phone's ramoops_mem
+CONFIG_HAKIOS_BLACK_BOX=y
+CONFIG_HAKIOS_BLACK_BOX_ADDR=0xaf03f800
+CONFIG_HAKIOS_BLACK_BOX_SIZE=0x40000

@@ -38,7 +38,7 @@ if [ ! -e "$UB" ]; then
 	git -C "$UB.tree" apply --whitespace=nowarn "$C/common/hakios.patch" "$C/common/openssl-no-engine.patch"
 	cp -r "$C/common/files/." "$UB.tree/"
 	cp "$C/files/arch/arm/mach-snapdragon/"*.c "$UB.tree/arch/arm/mach-snapdragon/"
-	git -C "$UB.tree" apply "$HERE/patches/hakios-ramdisk-v3.patch" "$HERE/test/qemu-prior-stage-fdt.patch"
+	git -C "$UB.tree" apply "$HERE/patches/hakios-ramdisk-v3.patch" "$HERE/patches/hakios-black-box.patch" "$HERE/test/qemu-prior-stage-fdt.patch"
 	mv "$UB.tree" "$UB"
 fi
 cp -r "$HERE/files/." "$UB/"

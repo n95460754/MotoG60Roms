@@ -39,23 +39,43 @@ goes on. That this was the phone's reason is likely, not proven: the module now 
 
 The screen showed the first lines of the picture and stripes below, bluish, the colour the driver gives an underflow. The likely cause
 is Android's last wish for memory speed, which stays with the display. `hakios-start` now asks for the driver's highest and logs what was
-there. QEMU has no such screen: **untested**.
+there. The fourth try found low values there (`core_clk` 171426768) and its photos show no stripes.
+
+## The black box
+
+After the jump the phone has no serial port and perhaps no picture. Android keeps its kernel's log in a piece of memory that outlives a
+restart (`ramoops`, 0xaf000000). The module finds the console's part of it from the running device tree and checks its signature. Then
+all go on writing there: `jump.S` after each step, U-Boot from its first instruction, with the name of each step of its start, and
+the loader, whose text goes through U-Boot. The next Android shows it as `/sys/fs/pstore/console-ramoops-0`, and the app in its report.
+
+| Last line | It stopped in |
+| --- | --- |
+| `one processor left` | the module, before the MMU was off |
+| `over: MMU off` | copying the display's tables |
+| `over: the display's tables are there` | giving them to the SMMU |
+| `over: U-Boot is copied to its place` | `relocate_kernel.S`, or U-Boot never ran |
+| `over: FAULT esr … elr … far …` | `jump.S` itself. It then restarts the phone |
+| `> name` | that step of U-Boot |
+| `jumping to …` | XNU, or it went on: **the kernel does not write there yet** |
+
+A power-off by the button may flip some letters, and one that lasts longer may lose all of it.
 
 Settings `vendor/hanoip_defconfig`, clang r596125. These kernels take modules without a signature and without version checks of single
 functions. `/proc/config.gz` of these ROMs is not their real configuration.
 
-## Tests, 26 December 2026
+## Tests, 27 December 2026
 
 | Check | Result |
 | --- | --- |
-| `test/jump_test.sh` with `ROM=1`: the ROM's own kernel, unchanged, takes the module and jumps to U-Boot and the loader | 2 of 2, both versions |
-| `test/jump_test.sh` with `MODULE`: a twin of the second without kexec, all the way to HakiOS's first program | 13 of 13 |
+| `test/jump_test.sh` with `ROM=1`: the ROM's own kernel, unchanged, takes the module and jumps to U-Boot and the loader; the black box has the whole way | 7 of 7, both versions |
+| `test/jump_test.sh` with `MODULE`: twins of both without kexec, all the way to HakiOS's first program, and the black box | 18 of 18 each |
+| The same with a `brk` put into `jump.S` | the black box has the fault and its code |
 | The module on another kernel | refused |
 | `test/jump_test.sh`, the kernel with kexec, which the app does not need | 8 of 13: its own `machine_kexec()` does not survive a wakeup just before the jump. Without one, 12 of 12 |
 | `test/plan_test.sh`: where it all goes, with the phone's device tree | 10 of 10 |
 | `test/freeze_test.sh`: the page tables for the screen, in a model, module and patch | 21 of 21 each |
 | The part of `module/jump.S` that exchanges the screen's memory | **read only, not run** |
-| On a phone | root, model and battery pass the app's check; the picture was accepted; then the module crashed the old kernel before the jump (`iommu_get_domain_for_dev(NULL)`: the display's `get_dev()` is NULL on this kernel) and PixelOS came back. Corrected. The second try never came that far: the ROM's kernel panicked while Android was ending (below). Guarded against. The third came as far as `jumping`: the picture's memory was found (context bank 3), the drivers went off, and then the other processors did not stop (below). Tried again now when that happens, **not tried again** on a phone |
+| On a phone | root, model and battery pass the app's check; the picture was accepted; then the module crashed the old kernel before the jump (`iommu_get_domain_for_dev(NULL)`: the display's `get_dev()` is NULL on this kernel) and PixelOS came back. Corrected. The second try never came that far: the ROM's kernel panicked while Android was ending (below). Guarded against. The third came as far as `jumping`: the picture's memory was found (context bank 3), the drivers went off, and then the other processors did not stop (below). Tried again now when that happens. The fourth left Android: one processor left, watchdog off. Then a black screen, about 20 seconds until the restart, and no word from U-Boot, which had no way to leave one. With the black box: **not tried** |
 
 With `ROM=1` the way ends at the loader because QEMU then has nobody to answer the loader's HVC calls. The twins have a serial port
 more, and `hvc` for `smc` in `scm.c`, since QEMU has no secure world.

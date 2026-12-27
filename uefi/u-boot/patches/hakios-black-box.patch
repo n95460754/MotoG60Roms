@@ -1,0 +1,242 @@
+--- a/arch/arm/cpu/armv8/start.S
++++ b/arch/arm/cpu/armv8/start.S
+@@ -53,6 +53,34 @@
+ 	.quad	__bss_end - _start
+ 
+ reset:
++#if defined(CONFIG_HAKIOS_BLACK_BOX) && !defined(CONFIG_XPL_BUILD)
++	/* common/blackbox.c, before there is a stack. x0 to x3 are the boot arguments */
++	ldr	x9, =CONFIG_HAKIOS_BLACK_BOX_ADDR
++	ldr	w10, [x9], #4
++	ldr	w11, =0x43474244
++	cmp	w10, w11
++	b.ne	2f
++	ldp	w10, w11, [x9]
++	ldr	w12, =(CONFIG_HAKIOS_BLACK_BOX_SIZE - 12 - 64)
++	cmp	w10, w12			/* not at the ring's very end: one line less is no harm */
++	b.hs	2f
++	adr	x13, blackbox_text
++	add	x14, x9, #8
++1:	ldrb	w15, [x13], #1
++	cbz	w15, 1f
++	strb	w15, [x14, w10, uxtw]
++	add	w10, w10, #1
++	cmp	w11, w12
++	cinc	w11, w11, lo
++	b	1b
++1:	stp	w10, w11, [x9]
++	dsb	sy
++	b	2f
++blackbox_text:
++	.asciz	"hakios: U-Boot: first instruction\n"
++	.align	2
++2:
++#endif
+ 	/* Allow the board to save important registers */
+ 	b	save_boot_params
+ .globl	save_boot_params_ret
+--- a/arch/arm/lib/crt0_64.S
++++ b/arch/arm/lib/crt0_64.S
+@@ -94,6 +94,10 @@
+ 	bl	debug_uart_init
+ #endif
+ 
++#if defined(CONFIG_HAKIOS_BLACK_BOX) && !defined(CONFIG_XPL_BUILD)
++	adr	x0, blackbox_c
++	bl	blackbox_puts
++#endif
+ 	mov	x0, #0
+ 	bl	board_init_f
+ 
+@@ -176,3 +180,8 @@
+ #endif
+ 
+ ENDPROC(_main)
++
++#if defined(CONFIG_HAKIOS_BLACK_BOX) && !defined(CONFIG_XPL_BUILD)
++blackbox_c:
++	.asciz	"hakios: U-Boot: C\n"
++#endif
+--- a/arch/arm/mach-snapdragon/board.c
++++ b/arch/arm/mach-snapdragon/board.c
+@@ -680,6 +680,22 @@
+ 				   PTE_BLOCK_INNER_SHARE;
+ 	}
+ 
++#ifdef CONFIG_HAKIOS_BLACK_BOX
++	/* common/blackbox.c writes there: if the previous stage does not call it memory, map it all the same */
++	for (j = 0; j < CONFIG_NR_DRAM_BANKS; j++)
++		if (CONFIG_HAKIOS_BLACK_BOX_ADDR >= gd->bd->bi_dram[j].start &&
++		    CONFIG_HAKIOS_BLACK_BOX_ADDR + CONFIG_HAKIOS_BLACK_BOX_SIZE <=
++		    gd->bd->bi_dram[j].start + gd->bd->bi_dram[j].size)
++			break;
++	if (j == CONFIG_NR_DRAM_BANKS && i < ARRAY_SIZE(rbx_mem_map) - 1) {
++		mem_map[i].phys = ALIGN_DOWN(CONFIG_HAKIOS_BLACK_BOX_ADDR, SZ_4K);
++		mem_map[i].virt = mem_map[i].phys;
++		mem_map[i].size = ALIGN(CONFIG_HAKIOS_BLACK_BOX_ADDR + CONFIG_HAKIOS_BLACK_BOX_SIZE, SZ_4K) - mem_map[i].phys;
++		mem_map[i].attrs = PTE_BLOCK_MEMTYPE(MT_NORMAL) | PTE_BLOCK_INNER_SHARE | PTE_BLOCK_PXN | PTE_BLOCK_UXN;
++		i++;
++	}
++#endif
++
+ 	mem_map[i].phys = UINT64_MAX;
+ 	mem_map[i].size = 0;
+ 
+--- a/cmd/Kconfig
++++ b/cmd/Kconfig
+@@ -447,6 +447,23 @@
+ 	help
+ 	  Support booting VxWorks images via the bootm command.
+ 
++config HAKIOS_BLACK_BOX
++	bool "keep a copy of the console in Android's ramoops memory"
++	depends on ARM64
++	help
++	  Append everything U-Boot prints, and the name of each init call,
++	  to the console log Android's kernel left in memory. The next
++	  Android shows it in /sys/fs/pstore.
++
++config HAKIOS_BLACK_BOX_ADDR
++	hex "address of the ramoops console zone"
++	depends on HAKIOS_BLACK_BOX
++
++config HAKIOS_BLACK_BOX_SIZE
++	hex "size of the ramoops console zone"
++	depends on HAKIOS_BLACK_BOX
++	default 0x40000
++
+ config CMD_HAKIOS
+ 	bool "hakios: start the HakiOS loader from memory"
+ 	depends on CMD_BOOTEFI && LMB
+--- a/common/Makefile
++++ b/common/Makefile
+@@ -6,6 +6,7 @@
+ # core
+ ifndef CONFIG_XPL_BUILD
+ obj-y += init/
++obj-$(CONFIG_HAKIOS_BLACK_BOX) += blackbox.o
+ obj-y += main.o
+ obj-y += memtop.o
+ obj-y += exports.o
+--- /dev/null
++++ b/common/blackbox.c
+@@ -0,0 +1,59 @@
++// SPDX-License-Identifier: GPL-2.0
++/*
++ * What U-Boot says, also for the Android that starts next: appended to the memory where Android's kernel keeps its console
++ * log over a restart (ramoops, fs/pstore/ram_core.c: signature, start, size, then a ring). Android shows it as
++ * /sys/fs/pstore/console-ramoops-0. Without Android's signature there, nothing is written. Works before relocation, with
++ * and without MMU: no variables, and every write goes out to the memory at once.
++ */
++#include <blackbox.h>
++#include <cpu_func.h>
++#include <linux/kernel.h>
++#include <linux/types.h>
++#include <asm/cache.h>
++#include <asm/system.h>
++
++struct ring {
++	u32 sig, start, size;
++	u8 data[];
++};
++
++/* With the MMU on: is it mapped? A fault here would be reported here, and so on for ever */
++static bool reachable(ulong addr)
++{
++	ulong par;
++
++	if (!(get_sctlr() & CR_M))
++		return true;
++	if (current_el() == 2)
++		asm volatile("at s1e2w, %0" : : "r" (addr));
++	else
++		asm volatile("at s1e1w, %0" : : "r" (addr));
++	isb();
++	asm volatile("mrs %0, par_el1" : "=r" (par));
++	return !(par & 1);
++}
++
++void blackbox_puts(const char *s)
++{
++	volatile struct ring *r = (void *)CONFIG_HAKIOS_BLACK_BOX_ADDR;
++	const u32 room = CONFIG_HAKIOS_BLACK_BOX_SIZE - sizeof(struct ring);
++	u32 at, size;
++
++	if (!reachable((ulong)r) || !reachable((ulong)r + CONFIG_HAKIOS_BLACK_BOX_SIZE - 1))
++		return;
++	at = r->start;
++	size = r->size;
++	if (r->sig != 0x43474244 || at >= room || size > room)
++		return;
++	for (; *s; s++) {
++		r->data[at] = *s;
++		if (!(((ulong)&r->data[at] + 1) & (ARCH_DMA_MINALIGN - 1)) || !s[1])
++			flush_dcache_range(ALIGN_DOWN((ulong)&r->data[at], ARCH_DMA_MINALIGN), (ulong)&r->data[at] + 1);
++		at = at + 1 < room ? at + 1 : 0;
++		if (size < room)
++			size++;
++	}
++	r->start = at;
++	r->size = size;
++	flush_dcache_range(ALIGN_DOWN((ulong)r, ARCH_DMA_MINALIGN), (ulong)r + sizeof(*r));
++}
+--- a/common/console.c
++++ b/common/console.c
+@@ -7,6 +7,7 @@
+ #define LOG_CATEGORY	LOGC_CONSOLE
+ 
+ #include <console.h>
++#include <blackbox.h>
+ #include <debug_uart.h>
+ #include <display_options.h>
+ #include <dm.h>
+@@ -710,6 +711,9 @@
+ 
+ void putc(const char c)
+ {
++	const char s[2] = { c };
++
++	blackbox_puts(s);
+ 	if (!gd)
+ 		return;
+ 
+@@ -751,6 +755,7 @@
+ 
+ void puts(const char *s)
+ {
++	blackbox_puts(s);
+ 	if (!gd)
+ 		return;
+ 
+--- /dev/null
++++ b/include/blackbox.h
+@@ -0,0 +1,11 @@
++/* SPDX-License-Identifier: GPL-2.0 */
++#ifndef __BLACKBOX_H
++#define __BLACKBOX_H
++
++#if defined(CONFIG_HAKIOS_BLACK_BOX) && !defined(CONFIG_XPL_BUILD)
++void blackbox_puts(const char *s);
++#else
++static inline void blackbox_puts(const char *s) { }
++#endif
++
++#endif
+--- a/include/initcall.h
++++ b/include/initcall.h
+@@ -7,6 +7,7 @@
+ #define __INITCALL_H
+ 
+ #include <asm/types.h>
++#include <blackbox.h>
+ #include <event.h>
+ #include <hang.h>
+ 
+@@ -14,6 +15,7 @@
+ 
+ #define INITCALL(_call) \
+ 	do { \
++		blackbox_puts("> " #_call "\n"); \
+ 		if (_call()) { \
+ 			printf("%s(): initcall %s() failed\n", __func__, \
+ 			       #_call); \

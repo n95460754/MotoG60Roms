@@ -315,11 +315,13 @@ public class AppTest {
         Path d = Files.createDirectories(FAKE.resolve("pstore"));
         Files.writeString(d.resolve("console-ramoops-0"), "[1.0] hakios: 1 screens, 5 planes, context bank 3: 0\n"
                 + "cmdline androidboot.x=SECRET\nwlan SSID SECRET\nmac aa:bb:cc:dd:ee:ff SECRET\nip 192.168.0.9 SECRET\nIMEI SECRET\n"
-                + "usb SerialNumber SECRET\n[2.0] hakios: jumping\n");
+                + "usb SerialNumber SECRET\n[2.0] hakios: jumping\nhakios: over: MMU off\n> dm_init\n"
+                + "\033[1;33;40m|  HakiOS\r\n[oosexgang] hakios: loader\nidentity: serial number SECRET\n");
         String cmd = Check.report("/nowhere").replace("/sys/fs/pstore", d.toString());
         Process p = new ProcessBuilder("sh", "-c", cmd).redirectErrorStream(true).start();
         String out = new String(p.getInputStream().readAllBytes(), java.nio.charset.StandardCharsets.UTF_8);
         assertTrue(out, out.contains("context bank 3") && out.contains("hakios: jumping"));
+        assertTrue(out, out.contains("== after the jump\nhakios: over: MMU off\n> dm_init\n|  HakiOS\n[oosexgang] hakios: loader\n== pstore"));
         assertFalse(out, out.contains("SECRET"));
     }
 }
