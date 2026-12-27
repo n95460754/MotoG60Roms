@@ -33,6 +33,14 @@ stale wakeup source, and the kernel panics when the program ends. All of Android
 module lets `wakeup_source_unregister()` return at once, and undoes that on unload. `test/jump_test.sh` triggers the bug: with
 `STALE=1`, before the module is there, a twin of that kernel panics at the same instruction as the phone; with the module it goes on.
 
+`machine_shutdown()` stops the other processors, and gives up if `pm_wakeup_pending()`. On the phone it gave up within 0.1 ms. The test
+does the same with `/sys/power/wakeup_count`: the module of app 1.9 fails there at the same line, the present one tries again and
+goes on. That this was the phone's reason is likely, not proven: the module now logs the error of each try.
+
+The screen showed the first lines of the picture and stripes below, bluish, the colour the driver gives an underflow. The likely cause
+is Android's last wish for memory speed, which stays with the display. `hakios-start` now asks for the driver's highest and logs what was
+there. QEMU has no such screen: **untested**.
+
 Settings `vendor/hanoip_defconfig`, clang r596125. These kernels take modules without a signature and without version checks of single
 functions. `/proc/config.gz` of these ROMs is not their real configuration.
 
@@ -41,13 +49,13 @@ functions. `/proc/config.gz` of these ROMs is not their real configuration.
 | Check | Result |
 | --- | --- |
 | `test/jump_test.sh` with `ROM=1`: the ROM's own kernel, unchanged, takes the module and jumps to U-Boot and the loader | 2 of 2, both versions |
-| `test/jump_test.sh` with `MODULE`: a twin of the second without kexec, all the way to HakiOS's first program | 12 of 12 |
+| `test/jump_test.sh` with `MODULE`: a twin of the second without kexec, all the way to HakiOS's first program | 13 of 13 |
 | The module on another kernel | refused |
-| `test/jump_test.sh`, the kernel with kexec | 12 of 12 |
+| `test/jump_test.sh`, the kernel with kexec, which the app does not need | 8 of 13: its own `machine_kexec()` does not survive a wakeup just before the jump. Without one, 12 of 12 |
 | `test/plan_test.sh`: where it all goes, with the phone's device tree | 10 of 10 |
 | `test/freeze_test.sh`: the page tables for the screen, in a model, module and patch | 21 of 21 each |
 | The part of `module/jump.S` that exchanges the screen's memory | **read only, not run** |
-| On a phone | root, model and battery pass the app's check; the picture was accepted; then the module crashed the old kernel before the jump (`iommu_get_domain_for_dev(NULL)`: the display's `get_dev()` is NULL on this kernel) and PixelOS came back. Corrected. The second try never came that far: the ROM's kernel panicked while Android was ending (below). Guarded against now, **not tried again** |
+| On a phone | root, model and battery pass the app's check; the picture was accepted; then the module crashed the old kernel before the jump (`iommu_get_domain_for_dev(NULL)`: the display's `get_dev()` is NULL on this kernel) and PixelOS came back. Corrected. The second try never came that far: the ROM's kernel panicked while Android was ending (below). Guarded against. The third came as far as `jumping`: the picture's memory was found (context bank 3), the drivers went off, and then the other processors did not stop (below). Tried again now when that happens, **not tried again** on a phone |
 
 With `ROM=1` the way ends at the loader because QEMU then has nobody to answer the loader's HVC calls. The twins have a serial port
 more, and `hvc` for `smc` in `scm.c`, since QEMU has no secure world.

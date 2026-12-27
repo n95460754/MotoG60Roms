@@ -537,6 +537,41 @@ static void load(void)
 }
 
 /* One picture of the shape U-Boot expects, on the phone's own screen */
+/*
+ * Android leaves its own wishes for the display's clock and memory speed behind, made for its last picture. Too little, and
+ * the screen shows stripes. These are the driver's own defaults, its highest: qcom,sde-max-bw-high-kbps and clock-max-rate.
+ */
+static void full_speed(int fd, uint32_t crtc)
+{
+	static const struct { const char *name; uint64_t want; } speeds[] = {
+		{ "core_clk", 430000000 }, { "core_ab", 7100000000 }, { "core_ib", 7100000000 }, { "llcc_ab", 7100000000 },
+		{ "llcc_ib", 7100000000 }, { "dram_ab", 7100000000 }, { "dram_ib", 7100000000 },
+	};
+	uint32_t ids[128];
+	uint64_t values[128];
+	struct drm_mode_obj_get_properties all = { .props_ptr = (uintptr_t)ids, .prop_values_ptr = (uintptr_t)values,
+		.count_props = 128, .obj_id = crtc, .obj_type = DRM_MODE_OBJECT_CRTC };
+
+	if (ioctl(fd, DRM_IOCTL_MODE_OBJ_GETPROPERTIES, &all) || all.count_props > 128) {
+		printf("the display's speed is not known\n");
+		return;
+	}
+	for (uint32_t i = 0; i < all.count_props; i++) {
+		struct drm_mode_get_property p = { .prop_id = ids[i] };
+
+		if (ioctl(fd, DRM_IOCTL_MODE_GETPROPERTY, &p))
+			continue;
+		for (size_t k = 0; k < sizeof(speeds) / sizeof(*speeds); k++) {
+			struct drm_mode_obj_set_property set = { .value = speeds[k].want, .prop_id = ids[i], .obj_id = crtc,
+				.obj_type = DRM_MODE_OBJECT_CRTC };
+
+			if (!strcmp(p.name, speeds[k].name))
+				printf("%s was %llu%s\n", p.name, (unsigned long long)values[i],
+				       ioctl(fd, DRM_IOCTL_MODE_OBJ_SETPROPERTY, &set) ? ", stays" : "");
+		}
+	}
+}
+
 static const char *screen(void)
 {
 	struct drm_mode_card_res res = { 0 };
@@ -595,8 +630,10 @@ static const char *screen(void)
 
 					if (modes[m].hdisplay != WIDTH || modes[m].vdisplay != HEIGHT || !(enc.possible_crtcs >> k & 1))
 						continue;
-					if (!ioctl(fd, DRM_IOCTL_MODE_SETCRTC, &set))
+					if (!ioctl(fd, DRM_IOCTL_MODE_SETCRTC, &set)) {
+						full_speed(fd, crtcs[k]);
 						return NULL;	/* fd stays open: closing it switches the screen off */
+					}
 				}
 		}
 	}

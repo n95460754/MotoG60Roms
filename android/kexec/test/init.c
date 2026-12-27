@@ -51,6 +51,16 @@ static void stale(void)
 	printf("test: programs ended\n");
 }
 
+/* As Android leaves it when it wanted to sleep and something woke it: the kernel then takes no processor down, once. */
+static void woken(void)
+{
+	char count[32];
+	int fd = open("/sys/power/wakeup_count", O_RDWR), l = open("/sys/power/wake_lock", O_WRONLY);
+	ssize_t n = read(fd, count, sizeof(count));
+
+	printf("test: woken: %d\n", n > 0 && write(fd, count, n) == n && write(l, "test", 4) == 4);
+}
+
 int main(void)
 {
 	int fd;
@@ -83,6 +93,7 @@ int main(void)
 	printf("test: unload: %d\n", run("unload", NULL, NULL));
 	lseek(fd, 0, SEEK_SET);
 	printf("test: kexec_loaded %c\n", read(fd, &is, 1) == 1 ? is : '?');
+	woken();
 	printf("test: go\n");
 	printf("test: still here: %d\n", run("-n", "go", "/good.img"));
 	reboot(RB_POWER_OFF);

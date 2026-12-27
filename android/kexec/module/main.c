@@ -59,7 +59,8 @@ extern const unsigned long arm64_relocate_new_kernel_size;
 static void (*f_restart_prepare)(char *);
 static void (*f_migrate)(void);
 static void (*f_hotplug_enable)(void);
-static void (*f_machine_shutdown)(void);
+static int (*f_cpus_down)(int);
+static void (*f_wakeup_clear)(bool);
 static bool (*f_stuck)(void);
 static void (*f_flush)(void *, size_t);
 static struct msm_gem_address_space *(*f_aspace)(struct drm_device *, unsigned int);
@@ -68,10 +69,11 @@ static int (*f_domain_attr)(struct iommu_domain *, enum iommu_attr, void *);
 
 #define NAMES \
 	X(f_restart_prepare, "kernel_restart_prepare") X(f_migrate, "migrate_to_reboot_cpu") \
-	X(f_hotplug_enable, "cpu_hotplug_enable") X(f_machine_shutdown, "machine_shutdown") \
+	X(f_hotplug_enable, "cpu_hotplug_enable") X(f_cpus_down, "freeze_secondary_cpus") \
 	X(f_stuck, "cpus_are_stuck_in_kernel") X(f_flush, "__flush_dcache_area") \
 	X(f_aspace, "msm_gem_smmu_address_space_get") X(f_fb_iova, "msm_framebuffer_iova") \
-	X(f_domain_attr, "iommu_domain_get_attr") X(f_patch, "aarch64_insn_patch_text")
+	X(f_domain_attr, "iommu_domain_get_attr") X(f_patch, "aarch64_insn_patch_text") \
+	X(f_wakeup_clear, "pm_wakeup_clear")
 
 static int (*f_patch)(void *[], u32[], int);
 
@@ -379,7 +381,7 @@ static int jump(bool screen)
 {
 	void (*go)(u64);
 	size_t n = hakios_last_end - hakios_last;
-	int r;
+	int r, tries;
 
 	if (!plan.segments || PAGE_SIZE != SZ_4K || VA_BITS != 39 || n > PAGE_SIZE || arm64_relocate_new_kernel_size > PAGE_SIZE ||
 	    virt_to_phys(code) >> 39)
@@ -411,8 +413,17 @@ static int jump(bool screen)
 	f_migrate();
 	f_hotplug_enable();
 	pr_emerg("jumping\n");
-	f_machine_shutdown();
-	BUG_ON(num_online_cpus() > 1);
+	/* machine_shutdown() tries once, and gives up if anything wants to wake the phone. Here nothing is going to sleep. */
+	for (tries = 1; num_online_cpus() > 1; tries++) {
+		f_wakeup_clear(true);
+		r = f_cpus_down(0);
+		if (num_online_cpus() == 1)
+			break;
+		pr_emerg("try %d: %d processors left: %d\n", tries, num_online_cpus(), r);
+		if (tries == 20)
+			panic("hakios: the other processors do not stop");
+		msleep(50);
+	}
 	pr_emerg("one processor left, watchdog %s\n", watchdog ? "off" : "not found");
 	local_irq_disable();
 	if (watchdog) {

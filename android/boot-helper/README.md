@@ -24,10 +24,11 @@ A second Android phone with a USB OTG cable and `fastboot` may do instead. Not t
 | On a phone, 1.4 on PixelOS 17.0-20261125 | the check works, and rightly locked the start: 1.4 had no module for it. |
 | On the same phone, 1.5, start pressed | the phone restarted and PixelOS came back, not HakiOS. The report of 1.6 showed the cause: [a NULL pointer in the module](../kexec/README.md) |
 | 1.7, with that corrected | PixelOS came back: [a bug of its own kernel](../kexec/README.md) struck while Android was ending, before the corrected part |
-| 1.9, guarded against that (from 1.8), and seeing the charger's cable at once | **not tried** on a phone |
+| 1.9, guarded against that (from 1.8), and seeing the charger's cable at once | Android ended, the screen was taken over, the drivers went off; the other processors did not stop, stripes on the screen, and PixelOS came back |
+| 1.10, which tries that again and asks for the display's full speed | **not tried** on a phone |
 
 `build.sh` builds it. It needs `stage2.img` from `tools/make_image.sh` and the module from
 `../kexec/build_kernel.sh`.
 Inside: that image ([kernel, its source and licences](../../build/kernel-hanoip/README.md), U-Boot from `uefi/u-boot`, GPL-2.0) the module and `hakios-start` (GPL-2.0, `../kexec`, linked with glibc, LGPL-2.1).
 `boot-helper.apk` is signed with a key that is not kept: a later version may ask to remove this one first.
-SHA-256: `f349910b53cdcf20ac2490caef0e09091fa5abddc76786ae9836c4c45846de7b`
+SHA-256: `7fa28d8491c34f88a43dd3839486ce607fdbb203a2cc2e921ec0b5226e237312`

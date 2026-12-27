@@ -50,6 +50,7 @@ has 'an image that is cut off is refused' 'NO: /short.img is cut off'
 has 'the image is loaded' '^OK: loaded'
 has 'programs may end meanwhile (PixelOS 17.0-20261125 panics without the module)' 'test: programs ended'
 has 'and unloaded' '^OK: unloaded'
+has 'something wakes it just before the jump' 'test: woken: 1'
 has 'the kernel jumps' 'Bye!\|hakios: jumping'
 }
 has 'U-Boot starts after the jump' '^U-Boot .*20[0-9][0-9]'
