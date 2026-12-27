@@ -65,7 +65,7 @@ final class Check {
             // nothing of HakiOS charges the phone: said, not refused
             c.lines.add("! " + level + ", зарежда се. След рестарта може да спре да се зарежда: дръж теста кратък");
         } else {
-            c.add(battery > BATTERY, level + (battery > BATTERY ? "" : ", трябва над " + BATTERY + "% или да се зарежда"));
+            c.add(battery > BATTERY, level + (battery > BATTERY ? charging ? ", зарежда се" : "" : ", трябва над " + BATTERY + "% или да се зарежда"));
         }
         return c;
     }

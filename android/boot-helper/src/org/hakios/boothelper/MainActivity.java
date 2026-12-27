@@ -4,6 +4,8 @@ import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.ClipData;
 import android.content.ClipboardManager;
+import android.content.Intent;
+import android.content.IntentFilter;
 import android.os.BatteryManager;
 import android.os.Bundle;
 import android.widget.Button;
@@ -59,7 +61,9 @@ public final class MainActivity extends Activity {
         state.setText(R.string.checking);
         BatteryManager power = getSystemService(BatteryManager.class);
         int battery = power.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY);
-        boolean charging = power.isCharging();
+        // isCharging() says yes only after some minutes: this is the cable itself
+        Intent now = registerReceiver(null, new IntentFilter(Intent.ACTION_BATTERY_CHANGED));
+        boolean charging = now != null && now.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) != 0;
         new Thread(() -> {
             Check c = Check.of(Root.run(Check.SCRIPT), battery, charging);
             String dir = getFilesDir().getPath();

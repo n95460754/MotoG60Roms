@@ -6,6 +6,7 @@ import android.app.AlertDialog;
 import android.content.DialogInterface;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
+import android.content.Intent;
 import android.os.BatteryManager;
 import android.os.Looper;
 import android.view.View;
@@ -65,7 +66,10 @@ public class AppTest {
     }
 
     static void charging(boolean yes) {
-        Shadows.shadowOf(RuntimeEnvironment.getApplication().getSystemService(BatteryManager.class)).setIsCharging(yes);
+        // the cable is in, and isCharging() does not say so yet
+        Shadows.shadowOf(RuntimeEnvironment.getApplication().getSystemService(BatteryManager.class)).setIsCharging(false);
+        RuntimeEnvironment.getApplication().sendStickyBroadcast(new Intent(Intent.ACTION_BATTERY_CHANGED)
+                .putExtra(BatteryManager.EXTRA_PLUGGED, yes ? BatteryManager.BATTERY_PLUGGED_USB : 0));
     }
 
     static <T extends View> void all(View v, Class<T> kind, List<T> into) {
@@ -234,6 +238,15 @@ public class AppTest {
     public void lowBattery() throws Exception {
         battery(50);
         refused("трябва над 50%");
+    }
+
+    @Test
+    public void cableIsSeenWithAFullBatteryToo() throws Exception {
+        check();
+        assertFalse(said(), said().contains("зарежда се"));
+        charging(true);
+        check();
+        assertTrue(said(), said().contains("✓ Батерия: 80%, зарежда се"));
     }
 
     @Test
